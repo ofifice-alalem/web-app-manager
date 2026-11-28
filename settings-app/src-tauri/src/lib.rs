@@ -440,6 +440,8 @@ pub struct CronJobDto {
     #[serde(default)]
     pub last_run_at: Option<String>,
     #[serde(default)]
+    pub last_scheduled_at: Option<String>,
+    #[serde(default)]
     pub last_status: Option<String>,
 }
 
@@ -481,6 +483,8 @@ pub struct CronJobDiskEntry {
     #[serde(default)]
     pub last_run_at: Option<String>,
     #[serde(default)]
+    pub last_scheduled_at: Option<String>,
+    #[serde(default)]
     pub last_status: Option<String>,
 }
 
@@ -499,6 +503,7 @@ impl From<CronJobDiskEntry> for CronJobDto {
             max_backups: v.max_backups,
             command: v.command,
             last_run_at: v.last_run_at,
+            last_scheduled_at: v.last_scheduled_at,
             last_status: v.last_status,
         }
     }
@@ -519,6 +524,7 @@ impl From<CronJobDto> for CronJobDiskEntry {
             max_backups: v.max_backups,
             command: v.command,
             last_run_at: v.last_run_at,
+            last_scheduled_at: v.last_scheduled_at,
             last_status: v.last_status,
         }
     }
@@ -572,6 +578,7 @@ fn default_cron_jobs() -> Vec<CronJobDto> {
             max_backups: 10,
             command: "docker exec perfumes_db sh -c 'mysqldump -u root -p\"$MYSQL_ROOT_PASSWORD\" perfumes' > \"{BACKUP_FILE}\"".to_string(),
             last_run_at: None,
+            last_scheduled_at: None,
             last_status: None,
         },
         CronJobDto {
@@ -587,6 +594,7 @@ fn default_cron_jobs() -> Vec<CronJobDto> {
             max_backups: 10,
             command: "docker exec perfumes_app php artisan optimize:clear".to_string(),
             last_run_at: None,
+            last_scheduled_at: None,
             last_status: None,
         },
     ]

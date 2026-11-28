@@ -59,6 +59,8 @@ pub struct CronJob {
     #[serde(default)]
     pub last_run_at: Option<String>,
     #[serde(default)]
+    pub last_scheduled_at: Option<String>,
+    #[serde(default)]
     pub last_status: Option<String>,
 }
 
@@ -126,7 +128,9 @@ async fn run_missed_jobs_on_startup(config_dir: &Path, log_manager: &LogManager)
         if is_missed_today(job, &now) {
             let result = execute_cron_job(job, &now).await;
             record_cron_log(log_manager, job, "cron_missed", &result);
-            job.last_run_at = Some(now.to_rfc3339());
+            let ts = now.to_rfc3339();
+            job.last_run_at = Some(ts.clone());
+            job.last_scheduled_at = Some(ts);
             job.last_status = Some(if result.success {
                 "succeeded".to_string()
             } else {
@@ -152,7 +156,9 @@ async fn run_due_jobs(config_dir: &Path, log_manager: &LogManager) {
         if is_job_due(job, &now) {
             let result = execute_cron_job(job, &now).await;
             record_cron_log(log_manager, job, "cron_scheduled", &result);
-            job.last_run_at = Some(now.to_rfc3339());
+            let ts = now.to_rfc3339();
+            job.last_run_at = Some(ts.clone());
+            job.last_scheduled_at = Some(ts);
             job.last_status = Some(if result.success {
                 "succeeded".to_string()
             } else {
@@ -172,8 +178,8 @@ fn parse_hm(schedule_time: &str) -> Option<(u32, u32)> {
     Some((parsed.hour(), parsed.minute()))
 }
 
-fn parse_last_run(job: &CronJob) -> Option<DateTime<Local>> {
-    job.last_run_at
+fn parse_last_scheduled(job: &CronJob) -> Option<DateTime<Local>> {
+    job.last_scheduled_at
         .as_deref()
         .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
         .map(|dt| dt.with_timezone(&Local))
@@ -200,7 +206,7 @@ pub fn is_missed_today(job: &CronJob, now: &DateTime<Local>) -> bool {
         return false;
     }
 
-    match parse_last_run(job) {
+    match parse_last_scheduled(job) {
         Some(last) => last.date_naive() < now.date_naive(),
         None => true,
     }
@@ -215,7 +221,7 @@ pub fn is_job_due(job: &CronJob, now: &DateTime<Local>) -> bool {
         return false;
     };
 
-    let last = parse_last_run(job);
+    let last = parse_last_scheduled(job);
 
     match job.recurrence {
         CronRecurrence::Daily => {
@@ -511,13 +517,14 @@ mod tests {
             max_backups: 10,
             command: "echo ok".into(),
             last_run_at: None,
+            last_scheduled_at: None,
             last_status: None,
         };
 
         let at_10 = Local.with_ymd_and_hms(2026, 11, 28, 10, 0, 15).unwrap();
         assert!(is_job_due(&job, &at_10));
 
-        job.last_run_at = Some(at_10.to_rfc3339());
+        job.last_scheduled_at = Some(at_10.to_rfc3339());
         assert!(!is_job_due(&job, &at_10));
     }
 
@@ -535,7 +542,8 @@ mod tests {
             backup_dir: None,
             max_backups: 10,
             command: "echo ok".into(),
-            last_run_at: Some(
+            last_run_at: None,
+            last_scheduled_at: Some(
                 Local
                     .with_ymd_and_hms(2026, 11, 27, 10, 0, 0)
                     .unwrap()

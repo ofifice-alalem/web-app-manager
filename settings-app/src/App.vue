@@ -56,6 +56,7 @@ interface CronJob {
   maxBackups: number;
   command: string;
   lastRunAt: string | null;
+  lastScheduledAt: string | null;
   lastStatus: string | null;
 }
 
@@ -249,6 +250,7 @@ function createNewCronJob() {
     maxBackups: 10,
     command: 'docker exec perfumes_app php artisan optimize:clear',
     lastRunAt: null,
+    lastScheduledAt: null,
     lastStatus: null,
   };
   lastCronRunOutput.value = null;
@@ -284,8 +286,13 @@ async function saveEditingJob() {
 
     const idx = cronJobs.value.findIndex((j) => j.id === job.id);
     if (idx >= 0) {
+      const prev = cronJobs.value[idx];
+      if (prev.scheduleTime !== job.scheduleTime || prev.recurrence !== job.recurrence) {
+        job.lastScheduledAt = null;
+      }
       cronJobs.value[idx] = JSON.parse(JSON.stringify(job));
     } else {
+      job.lastScheduledAt = null;
       cronJobs.value.push(JSON.parse(JSON.stringify(job)));
     }
     const msg = await invoke<string>('save_cron_jobs', { jobs: cronJobs.value });
