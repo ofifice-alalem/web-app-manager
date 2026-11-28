@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import companyLogo from './assets/logo.ico';
 
-type Tab = 'setup' | 'logs';
+type Tab = 'setup' | 'cron' | 'cron-detail' | 'backups' | 'logs';
 type SimpleErrorKind = 'connection_refused' | 'http_status' | 'timeout';
 
 interface CommandStepForm {
@@ -43,6 +43,39 @@ interface CommandExecution {
   executedAt: string;
 }
 
+interface CronJob {
+  id: string;
+  name: string;
+  kind: 'backup' | 'command';
+  enabled: boolean;
+  scheduleTime: string;
+  recurrence: 'daily' | 'weekly' | 'every6h' | 'hourly' | string;
+  runIfMissedToday: boolean;
+  containerName: string | null;
+  backupDir: string | null;
+  maxBackups: number;
+  command: string;
+  lastRunAt: string | null;
+  lastStatus: string | null;
+}
+
+interface CronRunResult {
+  success: boolean;
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  durationMs: number;
+  backupFile: string | null;
+}
+
+interface BackupFile {
+  filename: string;
+  fullPath: string;
+  containerName: string;
+  sizeBytes: number;
+  modifiedAt: string;
+}
+
 const activeTab = ref<Tab>('setup');
 const isDarkMode = ref(true);
 const configDir = ref('');
@@ -64,6 +97,24 @@ const rules = ref<SimpleRuleForm[]>([
 const logs = ref<LogEvent[]>([]);
 const selectedEventId = ref<number | null>(null);
 const executions = ref<CommandExecution[]>([]);
+
+// Cron state
+const cronJobs = ref<CronJob[]>([]);
+const editingJob = ref<CronJob | null>(null);
+const isRunningCron = ref(false);
+const lastCronRunOutput = ref<CronRunResult | null>(null);
+
+// Backups state
+const backups = ref<BackupFile[]>([]);
+const restoreTarget = ref<BackupFile | null>(null);
+const restoreDbName = ref('perfumes');
+const isRestoring = ref(false);
+const externalFileInput = ref<HTMLInputElement | null>(null);
+
+const totalBackupSizeMb = computed(() => {
+  const total = backups.value.reduce((acc, b) => acc + b.sizeBytes, 0);
+  return (total / (1024 * 1024)).toFixed(2);
+});
 
 function setTheme(dark: boolean) {
   isDarkMode.value = dark;
@@ -170,6 +221,228 @@ async function loadAll() {
   }
 }
 
+async function loadCronJobs() {
+  try {
+    cronJobs.value = await invoke<CronJob[]>('load_cron_jobs');
+  } catch (err) {
+    feedback.value = { type: 'err', text: `فشل تحميل المهام المجدولة: ${String(err)}` };
+  }
+}
+
+function openJobDetail(job: CronJob) {
+  editingJob.value = JSON.parse(JSON.stringify(job));
+  lastCronRunOutput.value = null;
+  activeTab.value = 'cron-detail';
+}
+
+function createNewCronJob() {
+  editingJob.value = {
+    id: `cron-${Date.now()}`,
+    name: 'مهمة مجدولة جديدة',
+    kind: 'command',
+    enabled: true,
+    scheduleTime: '10:00',
+    recurrence: 'daily',
+    runIfMissedToday: false,
+    containerName: 'perfumes_app',
+    backupDir: null,
+    maxBackups: 10,
+    command: 'docker exec perfumes_app php artisan optimize:clear',
+    lastRunAt: null,
+    lastStatus: null,
+  };
+  lastCronRunOutput.value = null;
+  activeTab.value = 'cron-detail';
+}
+
+function applyCronTemplate(template: 'backup' | 'artisan') {
+  if (!editingJob.value) return;
+  if (template === 'backup') {
+    editingJob.value.kind = 'backup';
+    editingJob.value.containerName = 'perfumes_db';
+    if (!editingJob.value.backupDir) {
+      editingJob.value.backupDir = '/home/taqniya/backups/perfumes_db';
+    }
+    editingJob.value.maxBackups = editingJob.value.maxBackups || 10;
+    editingJob.value.command =
+      'docker exec perfumes_db sh -c \'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" perfumes\' > "{BACKUP_FILE}"';
+  } else {
+    editingJob.value.kind = 'command';
+    editingJob.value.containerName = 'perfumes_app';
+    editingJob.value.command =
+      'docker exec perfumes_app php artisan optimize:clear\ndocker exec perfumes_app php artisan view:clear';
+  }
+}
+
+async function saveEditingJob() {
+  if (!editingJob.value) return;
+  feedback.value = null;
+  try {
+    const job = editingJob.value;
+    if (!job.name.trim()) throw new Error('يرجى كتابة اسم المهمة.');
+    if (!job.command.trim()) throw new Error('يرجى كتابة الأمر المراد تنفيذه.');
+
+    const idx = cronJobs.value.findIndex((j) => j.id === job.id);
+    if (idx >= 0) {
+      cronJobs.value[idx] = JSON.parse(JSON.stringify(job));
+    } else {
+      cronJobs.value.push(JSON.parse(JSON.stringify(job)));
+    }
+    const msg = await invoke<string>('save_cron_jobs', { jobs: cronJobs.value });
+    feedback.value = { type: 'ok', text: msg };
+    activeTab.value = 'cron';
+  } catch (err) {
+    feedback.value = { type: 'err', text: `فشل حفظ المهمة: ${String(err)}` };
+  }
+}
+
+async function deleteCronJob(jobId: string) {
+  cronJobs.value = cronJobs.value.filter((j) => j.id !== jobId);
+  try {
+    await invoke<string>('save_cron_jobs', { jobs: cronJobs.value });
+    feedback.value = { type: 'ok', text: 'تم حذف المهمة المجدولة.' };
+    activeTab.value = 'cron';
+  } catch (err) {
+    feedback.value = { type: 'err', text: `فشل الحذف: ${String(err)}` };
+  }
+}
+
+async function runCronNow(job: CronJob) {
+  feedback.value = null;
+  isRunningCron.value = true;
+  lastCronRunOutput.value = null;
+  try {
+    const res = await invoke<CronRunResult>('run_cron_job_now', { job });
+    lastCronRunOutput.value = res;
+    await loadCronJobs();
+    if (res.success) {
+      feedback.value = {
+        type: 'ok',
+        text: `تم تنفيذ "${job.name}" لحظياً بنجاح في ${res.durationMs}ms.`,
+      };
+    } else {
+      feedback.value = {
+        type: 'err',
+        text: `فشل تنفيذ "${job.name}" (Exit: ${res.exitCode ?? 'N/A'}). راجع المخرجات.`,
+      };
+    }
+  } catch (err) {
+    feedback.value = { type: 'err', text: `خطأ أثناء التنفيذ: ${String(err)}` };
+  } finally {
+    isRunningCron.value = false;
+  }
+}
+
+async function refreshBackups() {
+  try {
+    backups.value = await invoke<BackupFile[]>('list_backups');
+  } catch (err) {
+    feedback.value = { type: 'err', text: `فشل تحميل النسخ الاحتياطية: ${String(err)}` };
+  }
+}
+
+async function runInstantBackupNow() {
+  const backupJob = cronJobs.value.find((j) => j.kind === 'backup');
+  if (!backupJob) {
+    feedback.value = { type: 'err', text: 'لا توجد مهمة نسخ احتياطي مهيأة في المهام المجدولة.' };
+    return;
+  }
+  await runCronNow(backupJob);
+  await refreshBackups();
+}
+
+async function deleteBackup(b: BackupFile) {
+  try {
+    const msg = await invoke<string>('delete_backup_file', { fullPath: b.fullPath });
+    feedback.value = { type: 'ok', text: msg };
+    await refreshBackups();
+  } catch (err) {
+    feedback.value = { type: 'err', text: String(err) };
+  }
+}
+
+async function confirmImportBackup() {
+  if (!restoreTarget.value) return;
+  isRestoring.value = true;
+  feedback.value = null;
+  try {
+    const res = await invoke<CronRunResult>('import_backup_to_container', {
+      fullPath: restoreTarget.value.fullPath,
+      containerName: restoreTarget.value.containerName || 'perfumes_db',
+      databaseName: restoreDbName.value.trim() || 'perfumes',
+    });
+    if (res.success) {
+      feedback.value = {
+        type: 'ok',
+        text: `تم استيراد النسخة "${restoreTarget.value.filename}" إلى الحاوية بنجاح (${res.durationMs}ms).`,
+      };
+    } else {
+      feedback.value = {
+        type: 'err',
+        text: `فشل الاستيراد: ${res.stderr || res.stdout}`,
+      };
+    }
+    restoreTarget.value = null;
+  } catch (err) {
+    feedback.value = { type: 'err', text: `خطأ في الاستيراد: ${String(err)}` };
+  } finally {
+    isRestoring.value = false;
+  }
+}
+
+function triggerExternalFilePicker() {
+  externalFileInput.value?.click();
+}
+
+async function handleExternalFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  isRestoring.value = true;
+  feedback.value = null;
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = Array.from(new Uint8Array(buffer));
+    const res = await invoke<CronRunResult>('import_external_backup_bytes', {
+      filename: file.name,
+      bytes,
+      containerName: 'perfumes_db',
+      databaseName: restoreDbName.value.trim() || 'perfumes',
+    });
+    if (res.success) {
+      feedback.value = {
+        type: 'ok',
+        text: `تم رفع واستيراد "${file.name}" إلى الحاوية perfumes_db بنجاح (${res.durationMs}ms).`,
+      };
+      await refreshBackups();
+    } else {
+      feedback.value = {
+        type: 'err',
+        text: `فشل استيراد الملف: ${res.stderr || res.stdout}`,
+      };
+    }
+  } catch (err) {
+    feedback.value = { type: 'err', text: `خطأ أثناء رفع الملف: ${String(err)}` };
+  } finally {
+    isRestoring.value = false;
+    input.value = '';
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function recurrenceLabel(r: string): string {
+  if (r === 'daily') return 'يومياً';
+  if (r === 'weekly') return 'أسبوعياً';
+  if (r === 'every6h') return 'كل 6 ساعات';
+  if (r === 'hourly') return 'كل ساعة';
+  return r;
+}
+
 async function refreshLogs() {
   try {
     const raw = await invoke<LogEvent[]>('load_recent_logs', { limit: 40 });
@@ -189,7 +462,7 @@ async function selectLog(eventId: number) {
   selectedEventId.value = eventId;
   try {
     executions.value = await invoke<CommandExecution[]>('load_event_executions', { eventId });
-  } catch (err) {
+  } catch {
     executions.value = [];
   }
 }
@@ -334,11 +607,12 @@ async function saveAllConfigs() {
 }
 
 onMounted(() => {
-  const saved = localStorage.getItem('settings_theme');
+  const saved = window.localStorage.getItem('settings_theme');
   if (saved) {
     isDarkMode.value = saved === 'dark';
   }
   loadAll();
+  loadCronJobs();
 });
 </script>
 
@@ -358,7 +632,6 @@ onMounted(() => {
       </div>
 
       <div class="flex items-center gap-4 text-xs">
-        <!-- Professional Theme Segmented Switch -->
         <div class="theme-switch-container flex items-center gap-1 p-0.5 rounded-full border border-subtle">
           <button
             type="button"
@@ -397,12 +670,11 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- App Body (Sidebar + Content) -->
+    <!-- App Body -->
     <div class="flex flex-1 overflow-hidden">
-      <!-- Steam Left Sidebar (Navigation) -->
+      <!-- Steam Left Sidebar -->
       <aside class="steam-sidebar flex w-64 flex-col justify-between shrink-0 p-3 z-10">
         <div class="space-y-4">
-          <!-- Profile Badge -->
           <div class="profile-badge flex items-center gap-3 rounded-lg p-3">
             <div class="relative">
               <img :src="companyLogo" alt="Logo" class="h-9 w-9 p-1 rounded-md shadow-sm" />
@@ -414,7 +686,6 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Nav Items -->
           <nav class="space-y-1 text-xs font-bold">
             <button
               type="button"
@@ -426,6 +697,33 @@ onMounted(() => {
                 <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/>
               </svg>
               <span>قواعد الاستعادة والربط</span>
+            </button>
+
+            <button
+              type="button"
+              class="nav-link flex w-full items-center gap-3 px-3.5 py-2.5 rounded transition"
+              :class="activeTab === 'cron' || activeTab === 'cron-detail' ? 'nav-active' : 'nav-idle'"
+              @click="activeTab = 'cron'; loadCronJobs()"
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span>المهام المجدولة (Cron)</span>
+            </button>
+
+            <button
+              type="button"
+              class="nav-link flex w-full items-center gap-3 px-3.5 py-2.5 rounded transition"
+              :class="activeTab === 'backups' ? 'nav-active' : 'nav-idle'"
+              @click="activeTab = 'backups'; refreshBackups()"
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <span>النسخ الاحتياطي والاستيراد</span>
             </button>
 
             <button
@@ -443,19 +741,18 @@ onMounted(() => {
           </nav>
         </div>
 
-        <!-- Sidebar Footer Status -->
         <div class="sidebar-status rounded-lg p-3 text-[11px] space-y-1">
           <div class="flex items-center gap-2">
             <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-            <span class="font-bold text-main">محرك الحاويات: نشط</span>
+            <span class="font-bold text-main">المهام المجدولة: {{ cronJobs.filter(j => j.enabled).length }} نشطة</span>
           </div>
           <div class="muted-text font-mono truncate" dir="ltr">{{ configDir || '~/.config' }}</div>
         </div>
       </aside>
 
-      <!-- Steam Main Content Area -->
+      <!-- Steam Main Content -->
       <main class="steam-main flex-1 overflow-y-auto p-8">
-        <div class="mx-auto max-w-4xl space-y-6">
+        <div class="mx-auto max-w-5xl space-y-6">
           <!-- Feedback Alert -->
           <div
             v-if="feedback"
@@ -471,7 +768,6 @@ onMounted(() => {
 
           <!-- TAB 1: SETUP -->
           <div v-if="activeTab === 'setup'" class="space-y-6">
-            <!-- Header Bar -->
             <div class="flex items-center justify-between pb-4 border-b border-subtle">
               <div>
                 <h2 class="text-2xl font-black text-main tracking-wide">الربط واستعادة الخدمات</h2>
@@ -490,7 +786,6 @@ onMounted(() => {
               </button>
             </div>
 
-            <!-- Target URL Box -->
             <div class="steam-box rounded-lg p-6 space-y-4 shadow-sm">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-extrabold uppercase tracking-wider accent-blue flex items-center gap-2">
@@ -529,7 +824,6 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- Recovery Rules Box -->
             <div class="steam-box rounded-lg p-6 space-y-5 shadow-sm">
               <div class="flex items-center justify-between">
                 <div>
@@ -548,7 +842,6 @@ onMounted(() => {
                 </button>
               </div>
 
-              <!-- Rules Cards -->
               <div class="space-y-4">
                 <div
                   v-for="(rule, rIdx) in rules"
@@ -589,7 +882,6 @@ onMounted(() => {
                     </button>
                   </div>
 
-                  <!-- Steps Inside Rule -->
                   <div class="space-y-2">
                     <div class="flex items-center justify-between text-xs">
                       <span class="font-bold text-main">خطوات الإصلاح التسلسلية:</span>
@@ -639,12 +931,417 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- TAB 2: LOGS -->
+          <!-- TAB 2: CRON JOBS LIST -->
+          <div v-else-if="activeTab === 'cron'" class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-subtle">
+              <div>
+                <h2 class="text-2xl font-black text-main tracking-wide">المهام المجدولة (Cron Jobs)</h2>
+                <p class="text-xs muted-text mt-1">قائمة المهام وأوقات تنفيذها — اضغط على أي مهمة لفتح التفاصيل وتعديل الأوامر</p>
+              </div>
+              <button
+                type="button"
+                class="steam-btn-primary px-5 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition"
+                @click="createNewCronJob"
+              >
+                + إنشاء مهمة Cron جديدة
+              </button>
+            </div>
+
+            <div class="steam-box rounded-lg overflow-hidden shadow-sm">
+              <div class="p-4 border-b border-subtle flex items-center justify-between">
+                <h3 class="text-sm font-extrabold accent-blue flex items-center gap-2">
+                  <span class="h-2 w-2 rounded-full bg-sky-500"></span>
+                  <span>المهام المسجلة ({{ cronJobs.length }})</span>
+                </h3>
+                <span class="text-[11px] font-mono muted-text">SCHEDULE OVERVIEW</span>
+              </div>
+
+              <div v-if="cronJobs.length === 0" class="p-10 text-center text-xs muted-text">
+                لا توجد مهام مجدولة حالياً. اضغط "+ إنشاء مهمة Cron جديدة" للبدء.
+              </div>
+
+              <div v-else class="divide-y divide-subtle">
+                <div
+                  v-for="job in cronJobs"
+                  :key="job.id"
+                  class="p-5 flex flex-wrap items-center justify-between gap-4 log-row transition"
+                  :class="!job.enabled ? 'opacity-70' : ''"
+                >
+                  <div class="flex items-center gap-4 min-w-[260px]">
+                    <div class="h-11 w-11 rounded-lg rule-badge flex items-center justify-center shrink-0">
+                      <svg v-if="job.kind === 'backup'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                      </svg>
+                      <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <polyline points="4 17 10 11 4 5"></polyline>
+                        <line x1="12" y1="19" x2="20" y2="19"></line>
+                      </svg>
+                    </div>
+
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <button
+                          type="button"
+                          class="text-sm font-extrabold text-main hover:underline text-right"
+                          @click="openJobDetail(job)"
+                        >
+                          {{ job.name }}
+                        </button>
+                        <span
+                          class="px-2 py-0.5 rounded text-[10px] font-bold"
+                          :class="job.enabled ? 'badge-success' : 'badge-error'"
+                        >
+                          {{ job.enabled ? 'مفعل' : 'متوقف' }}
+                        </span>
+                      </div>
+                      <div class="text-xs muted-text mt-1 flex flex-wrap items-center gap-3">
+                        <span class="font-mono accent-blue font-bold" dir="ltr">
+                          {{ recurrenceLabel(job.recurrence) }} • {{ job.scheduleTime }}
+                        </span>
+                        <span v-if="job.kind === 'backup'">• الحد الأقصى: {{ job.maxBackups }} نسخ</span>
+                        <span v-if="job.runIfMissedToday">• تعويض الفائت: مفعل</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      :disabled="isRunningCron"
+                      class="steam-btn-secondary px-3.5 py-2 rounded text-xs font-bold transition flex items-center gap-1.5 disabled:opacity-50"
+                      @click="runCronNow(job)"
+                    >
+                      <span>▶ تنفيذ لحظي</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="steam-btn-secondary px-4 py-2 rounded text-xs font-bold transition"
+                      @click="openJobDetail(job)"
+                    >
+                      التفاصيل وتعديل الأمر ←
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Last Instant Run Output -->
+            <div v-if="lastCronRunOutput" class="steam-box rounded-lg p-5 space-y-3">
+              <div class="text-xs font-bold text-main flex justify-between">
+                <span>نتيجة التنفيذ اللحظي الأخيرة</span>
+                <span class="font-mono accent-blue">{{ lastCronRunOutput.durationMs }}ms</span>
+              </div>
+              <pre v-if="lastCronRunOutput.stdout" class="terminal-output p-3 rounded text-xs font-mono overflow-x-auto" dir="ltr">{{ lastCronRunOutput.stdout }}</pre>
+              <pre v-if="lastCronRunOutput.stderr" class="terminal-error p-3 rounded text-xs font-mono overflow-x-auto" dir="ltr">{{ lastCronRunOutput.stderr }}</pre>
+            </div>
+          </div>
+
+          <!-- TAB 2B: CRON JOB DETAIL & LARGE COMMAND EDITOR -->
+          <div v-else-if="activeTab === 'cron-detail' && editingJob" class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-subtle">
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  class="steam-btn-secondary p-2 rounded-lg"
+                  title="العودة لقائمة المهام"
+                  @click="activeTab = 'cron'"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </button>
+                <div>
+                  <h2 class="text-2xl font-black text-main tracking-wide">تفاصيل المهمة المجدولة</h2>
+                  <p class="text-xs muted-text mt-0.5">إعداد التوقيت، خصائص النسخ الاحتياطي، وكتابة الأوامر المخصصة</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  :disabled="isRunningCron"
+                  class="steam-btn-primary px-5 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition disabled:opacity-50"
+                  @click="runCronNow(editingJob)"
+                >
+                  {{ isRunningCron ? 'جارٍ التنفيذ...' : '▶ تنفيذ لحظي الآن' }}
+                </button>
+                <button
+                  type="button"
+                  class="steam-btn-green px-6 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition"
+                  @click="saveEditingJob"
+                >
+                  ✓ حفظ المهمة
+                </button>
+              </div>
+            </div>
+
+            <!-- Basic Info & Schedule -->
+            <div class="steam-box rounded-lg p-6 space-y-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider accent-blue">الإعدادات الأساسية والتوقيت</h3>
+                <label class="flex items-center gap-2 text-xs font-bold text-main cursor-pointer">
+                  <input v-model="editingJob.enabled" type="checkbox" class="accent-sky-500 w-4 h-4" />
+                  <span>المهمة مفعلة</span>
+                </label>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="md:col-span-2 space-y-1.5">
+                  <label class="block text-xs font-bold text-main">اسم المهمة</label>
+                  <input v-model="editingJob.name" type="text" class="steam-input w-full rounded px-3.5 py-2.5 text-xs font-bold focus:outline-none" />
+                </div>
+
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-main">نوع المهمة</label>
+                  <select v-model="editingJob.kind" class="steam-input steam-select w-full rounded px-3 py-2.5 text-xs font-bold focus:outline-none">
+                    <option value="backup">نسخ احتياطي وحفظ (Backup)</option>
+                    <option value="command">تنفيذ أمر مخصص (Command)</option>
+                  </select>
+                </div>
+
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-main">وقت التنفيذ</label>
+                  <input v-model="editingJob.scheduleTime" type="time" dir="ltr" class="steam-input w-full rounded px-3 py-2.5 text-xs font-mono focus:outline-none" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-main">التكرار</label>
+                  <select v-model="editingJob.recurrence" class="steam-input steam-select w-full rounded px-3 py-2.5 text-xs font-bold focus:outline-none">
+                    <option value="daily">يومياً (كل يوم)</option>
+                    <option value="weekly">أسبوعياً (كل جمعة)</option>
+                    <option value="every6h">كل 6 ساعات</option>
+                    <option value="hourly">كل ساعة</option>
+                  </select>
+                </div>
+
+                <div class="md:col-span-2 rule-card border border-subtle rounded p-3.5 mt-4 md:mt-5">
+                  <label class="flex items-center gap-2.5 cursor-pointer">
+                    <input v-model="editingJob.runIfMissedToday" type="checkbox" class="accent-sky-500 w-4 h-4" />
+                    <div>
+                      <div class="text-xs font-bold text-main">التنفيذ عند فتح التطبيق إذا فات موعد اليوم</div>
+                      <div class="text-[11px] muted-text">يعوّض التنفيذ تلقائياً إذا كان الجهاز مغلقاً وقت الجدولة</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Backup Settings -->
+            <div v-if="editingJob.kind === 'backup'" class="steam-box rounded-lg p-6 space-y-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider accent-blue">إعدادات الحاوية ومسار الحفظ والتدوير</h3>
+                <span class="text-[11px] font-mono muted-text">RETENTION POLICY</span>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-main">اسم الحاوية المستهدفة</label>
+                  <input v-model="editingJob.containerName" type="text" dir="ltr" placeholder="perfumes_db" class="steam-input w-full rounded px-3.5 py-2.5 text-xs font-mono focus:outline-none" />
+                </div>
+
+                <div class="md:col-span-2 space-y-1.5">
+                  <label class="block text-xs font-bold text-main">مسار حفظ النسخ على الجهاز</label>
+                  <input v-model="editingJob.backupDir" type="text" dir="ltr" placeholder="/home/taqniya/backups/perfumes_db" class="steam-input w-full rounded px-3.5 py-2.5 text-xs font-mono focus:outline-none" />
+                </div>
+
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-main">أقصى عدد للنسخ</label>
+                  <div class="flex items-center gap-2">
+                    <input v-model.number="editingJob.maxBackups" type="number" min="1" max="365" class="steam-input w-full rounded px-3 py-2.5 text-xs font-mono text-center focus:outline-none" />
+                    <span class="text-xs muted-text font-bold shrink-0">نسخ</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- LARGE Command Editor -->
+            <div class="steam-box rounded-lg p-6 space-y-4 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold uppercase tracking-wider accent-blue">محرر الأوامر المخصصة (Command / Script Editor)</h3>
+                  <p class="text-[11px] muted-text mt-1">
+                    اكتب أمراً أو عدة أوامر متتالية. يدعم <span class="font-mono accent-blue" dir="ltr">{BACKUP_FILE}</span> و <span class="font-mono accent-blue" dir="ltr">{DATE}</span>.
+                  </p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" class="steam-btn-secondary px-3 py-1.5 rounded text-[11px] font-bold" @click="applyCronTemplate('backup')">
+                    قالب نسخ perfumes_db
+                  </button>
+                  <button type="button" class="steam-btn-secondary px-3 py-1.5 rounded text-[11px] font-bold" @click="applyCronTemplate('artisan')">
+                    قالب optimize:clear
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between px-4 py-2 bg-[#070a0e] border border-b-0 border-subtle rounded-t-lg text-[11px] font-mono text-slate-400">
+                  <span>bash / docker-exec script</span>
+                  <span>Multi-line Editor</span>
+                </div>
+                <textarea
+                  v-model="editingJob.command"
+                  dir="ltr"
+                  rows="10"
+                  spellcheck="false"
+                  class="steam-editor w-full border border-t-0 rounded-b-lg p-5 text-sm font-mono leading-7 focus:outline-none resize-y select-text"
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- Output from Instant Run -->
+            <div v-if="lastCronRunOutput" class="steam-box rounded-lg p-5 space-y-3">
+              <div class="text-xs font-bold text-main flex justify-between">
+                <span>مخرجات التنفيذ اللحظي</span>
+                <span class="font-mono accent-blue">exit: {{ lastCronRunOutput.exitCode }} | {{ lastCronRunOutput.durationMs }}ms</span>
+              </div>
+              <pre v-if="lastCronRunOutput.stdout" class="terminal-output p-3 rounded text-xs font-mono overflow-x-auto" dir="ltr">{{ lastCronRunOutput.stdout }}</pre>
+              <pre v-if="lastCronRunOutput.stderr" class="terminal-error p-3 rounded text-xs font-mono overflow-x-auto" dir="ltr">{{ lastCronRunOutput.stderr }}</pre>
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+              <span class="text-xs muted-text">آخر تشغيل: {{ editingJob.lastRunAt || 'لم يُنفذ بعد' }}</span>
+              <button
+                type="button"
+                class="px-4 py-2 rounded text-xs font-bold bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white border border-rose-500/30 transition"
+                @click="deleteCronJob(editingJob.id)"
+              >
+                حذف هذه المهمة نهائياً
+              </button>
+            </div>
+          </div>
+
+          <!-- TAB 3: BACKUPS & IMPORT -->
+          <div v-else-if="activeTab === 'backups'" class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-subtle">
+              <div>
+                <h2 class="text-2xl font-black text-main tracking-wide">النسخ الاحتياطي واستعادة البيانات (Import / Restore)</h2>
+                <p class="text-xs muted-text mt-1">عرض النسخ المحفوظة من الحاويات، أخذ نسخة فورية، أو استيراد أي نسخة إلى الحاوية</p>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  :disabled="isRunningCron"
+                  class="steam-btn-primary px-5 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition disabled:opacity-50"
+                  @click="runInstantBackupNow"
+                >
+                  {{ isRunningCron ? 'جارٍ النسخ...' : '↓ أخذ نسخة الآن' }}
+                </button>
+                <button
+                  type="button"
+                  :disabled="isRestoring"
+                  class="steam-btn-green px-5 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition disabled:opacity-50"
+                  @click="triggerExternalFilePicker"
+                >
+                  ↑ استيراد ملف خارجي للحاوية
+                </button>
+                <input
+                  ref="externalFileInput"
+                  type="file"
+                  accept=".sql,.gz"
+                  class="hidden"
+                  @change="handleExternalFileSelected"
+                />
+              </div>
+            </div>
+
+            <!-- Stats -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="steam-box rounded-lg p-4 flex items-center justify-between">
+                <div>
+                  <div class="text-[11px] font-bold muted-text">عدد النسخ المتوفرة</div>
+                  <div class="text-xl font-black text-main font-mono mt-1">{{ backups.length }}</div>
+                </div>
+                <span class="px-2.5 py-1 rounded text-[10px] font-bold badge-success">تدوير تلقائي</span>
+              </div>
+
+              <div class="steam-box rounded-lg p-4 flex items-center justify-between">
+                <div>
+                  <div class="text-[11px] font-bold muted-text">أحدث نسخة محفوظة</div>
+                  <div class="text-xs font-black accent-blue font-mono mt-1" dir="ltr">
+                    {{ backups[0]?.modifiedAt || 'لا توجد نسخ' }}
+                  </div>
+                </div>
+                <span class="rule-badge px-2.5 py-1 rounded text-[10px] font-bold">perfumes_db</span>
+              </div>
+
+              <div class="steam-box rounded-lg p-4 flex items-center justify-between">
+                <div>
+                  <div class="text-[11px] font-bold muted-text">إجمالي حجم النسخ</div>
+                  <div class="text-xl font-black text-main font-mono mt-1">{{ totalBackupSizeMb }} MB</div>
+                </div>
+                <span class="text-xs font-mono muted-text">.sql</span>
+              </div>
+            </div>
+
+            <!-- Backups Table -->
+            <div class="steam-box rounded-lg overflow-hidden shadow-sm">
+              <div class="p-4 border-b border-subtle flex items-center justify-between">
+                <h3 class="text-sm font-extrabold accent-blue">سجل النسخ الاحتياطية المحفوظة محلياً</h3>
+                <button type="button" class="steam-btn-secondary px-3 py-1.5 rounded text-xs font-bold" @click="refreshBackups">
+                  تحديث القائمة
+                </button>
+              </div>
+
+              <div v-if="backups.length === 0" class="p-10 text-center text-xs muted-text">
+                لا توجد ملفات نسخ احتياطي في المجلد حالياً. اضغط "أخذ نسخة الآن" لإنشاء أول نسخة.
+              </div>
+
+              <div v-else class="overflow-x-auto">
+                <table class="w-full text-right text-xs">
+                  <thead class="rule-card border-b border-subtle muted-text">
+                    <tr>
+                      <th class="py-3 px-4 font-bold">اسم الملف</th>
+                      <th class="py-3 px-4 font-bold">الحاوية</th>
+                      <th class="py-3 px-4 font-bold">تاريخ الإنشاء</th>
+                      <th class="py-3 px-4 font-bold">الحجم</th>
+                      <th class="py-3 px-4 font-bold text-center">الإجراءات</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-subtle">
+                    <tr v-for="(b, idx) in backups" :key="b.fullPath" class="log-row transition">
+                      <td class="py-3.5 px-4 font-mono font-bold text-main" dir="ltr">
+                        {{ b.filename }}
+                        <span v-if="idx === 0" class="mr-2 px-1.5 py-0.5 rounded text-[9px] badge-success">الأحدث</span>
+                      </td>
+                      <td class="py-3.5 px-4 font-mono accent-blue">{{ b.containerName }}</td>
+                      <td class="py-3.5 px-4 font-mono muted-text" dir="ltr">{{ b.modifiedAt }}</td>
+                      <td class="py-3.5 px-4 font-mono">{{ formatBytes(b.sizeBytes) }}</td>
+                      <td class="py-3.5 px-4">
+                        <div class="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            class="steam-btn-green px-3 py-1.5 rounded text-[11px] font-black text-white transition"
+                            @click="restoreTarget = b"
+                          >
+                            ↑ استيراد للحاوية
+                          </button>
+                          <button
+                            type="button"
+                            class="px-2.5 py-1.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition"
+                            @click="deleteBackup(b)"
+                          >
+                            حذف
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: LOGS -->
           <div v-else class="space-y-5">
             <div class="flex items-center justify-between pb-3 border-b border-subtle">
               <div>
                 <h2 class="text-2xl font-black text-main tracking-wide">سجل الأحداث والعمليات</h2>
-                <p class="text-xs muted-text mt-1">مراقبة محاولات الاستعادة التلقائية ومخرجات الأوامر</p>
+                <p class="text-xs muted-text mt-1">مراقبة محاولات الاستعادة التلقائية والمهام المجدولة ومخرجات الأوامر</p>
               </div>
               <button
                 type="button"
@@ -656,11 +1353,10 @@ onMounted(() => {
             </div>
 
             <div v-if="logs.length === 0" class="steam-box rounded-lg p-12 text-center text-xs muted-text">
-              لم يتم تسجيل أي عمليات استعادة تلقائية بعد. النظام يعمل بشكل طبيعي.
+              لم يتم تسجيل أي عمليات بعد. النظام يعمل بشكل طبيعي.
             </div>
 
             <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <!-- Logs List (5 Cols) -->
               <div class="lg:col-span-5 steam-box rounded-lg p-3 divide-y divide-subtle max-h-[500px] overflow-y-auto">
                 <div
                   v-for="ev in logs"
@@ -670,7 +1366,7 @@ onMounted(() => {
                   @click="selectLog(ev.id)"
                 >
                   <div class="flex items-center justify-between">
-                    <span class="font-bold text-main">{{ ev.triggerType }}</span>
+                    <span class="font-bold text-main">{{ ev.triggerType }} ({{ ev.eventType }})</span>
                     <span
                       class="px-2 py-0.5 rounded text-[10px] font-bold"
                       :class="ev.status === 'succeeded' ? 'badge-success' : 'badge-error'"
@@ -678,11 +1374,11 @@ onMounted(() => {
                       {{ ev.status }}
                     </span>
                   </div>
+                  <div class="text-[11px] muted-text truncate">{{ ev.triggerDetails }}</div>
                   <div class="text-[11px] font-mono muted-text" dir="ltr">{{ ev.startedAt }}</div>
                 </div>
               </div>
 
-              <!-- Executions Console (7 Cols) -->
               <div class="lg:col-span-7 steam-box rounded-lg p-4 space-y-4 max-h-[500px] overflow-y-auto">
                 <div class="text-xs font-bold text-main border-b border-subtle pb-2 flex justify-between">
                   <span>مخرجات الأوامر المنفذة</span>
@@ -712,16 +1408,45 @@ onMounted(() => {
         </div>
       </main>
     </div>
+
+    <!-- Restore Confirmation Modal -->
+    <div v-if="restoreTarget" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="steam-box rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between pb-3 border-b border-subtle">
+          <h3 class="text-base font-black text-amber-500">تأكيد استيراد ورفع النسخة للحاوية</h3>
+          <button type="button" class="muted-text hover:text-rose-500" @click="restoreTarget = null">✕</button>
+        </div>
+        <p class="text-xs leading-relaxed text-main">
+          سيتم رفع الملف <span class="font-mono font-bold accent-blue" dir="ltr">{{ restoreTarget.filename }}</span>
+          واستيراده إلى الحاوية <span class="font-mono font-bold text-emerald-500">{{ restoreTarget.containerName }}</span>.
+        </p>
+        <div class="space-y-1.5">
+          <label class="block text-xs font-bold text-main">اسم قاعدة البيانات داخل الحاوية</label>
+          <input v-model="restoreDbName" type="text" dir="ltr" class="steam-input w-full rounded px-3 py-2 text-xs font-mono" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="steam-btn-secondary px-4 py-2 rounded text-xs font-bold" @click="restoreTarget = null">
+            إلغاء
+          </button>
+          <button
+            type="button"
+            :disabled="isRestoring"
+            class="steam-btn-green px-5 py-2 rounded text-xs font-black text-white disabled:opacity-50"
+            @click="confirmImportBackup"
+          >
+            {{ isRestoring ? 'جارٍ الاستيراد...' : 'تأكيد الاستيراد الآن' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* Theme Variables & Transitions */
 .steam-client {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* DARK THEME (Steam Classic Client) */
 .dark-theme {
   --bg-client: #171d25;
   --bg-topbar: #171a21;
@@ -740,7 +1465,6 @@ onMounted(() => {
   --cmd-color: #a4d007;
 }
 
-/* LIGHT THEME (Steam Light / Modern Clean) */
 .light-theme {
   --bg-client: #f1f5f9;
   --bg-topbar: #ffffff;
@@ -759,7 +1483,6 @@ onMounted(() => {
   --cmd-color: #4ade80;
 }
 
-/* Element Styles Based On Variables */
 .steam-top-bar {
   background: var(--bg-topbar);
   border-bottom: 1px solid var(--border-color);
@@ -773,18 +1496,12 @@ onMounted(() => {
   background: var(--bg-sidebar);
   border-left: 1px solid var(--border-color);
 }
-.profile-badge {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-}
-.sidebar-status {
+.profile-badge, .sidebar-status {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
 }
 
-.nav-idle {
-  color: var(--text-muted);
-}
+.nav-idle { color: var(--text-muted); }
 .nav-idle:hover {
   background: var(--bg-card);
   color: var(--text-title);
@@ -795,28 +1512,19 @@ onMounted(() => {
   border-right: 3px solid var(--accent-blue);
 }
 
-.steam-main {
-  background: var(--bg-main);
-}
+.steam-main { background: var(--bg-main); }
 .steam-box {
   background: var(--bg-box);
   border: 1px solid var(--border-color);
 }
-.rule-card {
-  background: var(--bg-card);
-}
-.step-item {
-  background: var(--bg-input);
-}
-.border-subtle {
-  border-color: var(--border-color);
-}
+.rule-card { background: var(--bg-card); }
+.step-item { background: var(--bg-input); }
+.border-subtle { border-color: var(--border-color); }
 
 .steam-input {
   background-color: var(--bg-input) !important;
   border: 1px solid var(--border-color);
   color: var(--text-main) !important;
-  color-scheme: dark;
 }
 .dark-theme .steam-input {
   color-scheme: dark;
@@ -828,11 +1536,18 @@ onMounted(() => {
   background-color: #ffffff !important;
   color: #334155 !important;
 }
-.steam-input:focus {
-  border-color: var(--accent-blue);
+.steam-input:focus { border-color: var(--accent-blue); }
+
+.steam-editor {
+  background-color: #0a0f14;
+  border-color: var(--border-color);
+  color: #a4d007;
+}
+.light-theme .steam-editor {
+  background-color: #0f172a;
+  color: #4ade80;
 }
 
-/* Custom Styled Select with Dark Background and Arrow */
 .steam-select {
   appearance: none;
   -webkit-appearance: none;
@@ -847,22 +1562,26 @@ onMounted(() => {
 .light-theme .steam-select {
   background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230284c7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
 }
-
 .steam-select option {
   background-color: var(--bg-card) !important;
   color: var(--text-main) !important;
   padding: 6px;
 }
-.cmd-text {
-  color: var(--cmd-color);
-}
 
+.cmd-text { color: var(--cmd-color); }
 .rule-badge {
   background: rgba(102, 192, 244, 0.15);
   color: var(--accent-blue);
   border: 1px solid rgba(102, 192, 244, 0.3);
 }
 
+.steam-btn-primary {
+  background: linear-gradient(90deg, #47bfff 0%, #1a9fff 100%);
+  box-shadow: 0 0 12px rgba(71, 191, 255, 0.25);
+}
+.steam-btn-primary:hover {
+  background: linear-gradient(90deg, #66c7ff 0%, #38a9ff 100%);
+}
 .steam-btn-green {
   background: linear-gradient(90deg, #5c7e10 0%, #75a017 100%);
   box-shadow: 0 0 10px rgba(117, 160, 23, 0.25);
@@ -870,7 +1589,6 @@ onMounted(() => {
 .steam-btn-green:hover {
   background: linear-gradient(90deg, #6c9313 0%, #8bc01b 100%);
 }
-
 .steam-btn-secondary {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
@@ -881,22 +1599,15 @@ onMounted(() => {
   color: var(--accent-blue);
 }
 
-.theme-switch-container {
-  background: var(--bg-card);
-}
-.theme-pill-idle {
-  color: var(--text-muted);
-}
-.theme-pill-idle:hover {
-  color: var(--text-title);
-}
+.theme-switch-container { background: var(--bg-card); }
+.theme-pill-idle { color: var(--text-muted); }
+.theme-pill-idle:hover { color: var(--text-title); }
 .theme-pill-active {
   background: var(--bg-box);
   color: var(--accent-blue);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
-/* Feedback Alert */
 .feedback-ok {
   background: rgba(34, 197, 94, 0.15);
   color: #16a34a;
@@ -908,25 +1619,19 @@ onMounted(() => {
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
-/* Terminal Console */
-.terminal-box {
-  background: var(--bg-terminal);
-}
-.terminal-cmd {
-  color: #4ade80;
-}
+.terminal-box { background: var(--bg-terminal); }
+.terminal-cmd { color: #4ade80; }
 .terminal-output {
-  background: rgba(0, 0, 0, 0.3);
+  background: rgba(0, 0, 0, 0.35);
   color: #93c5fd;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .terminal-error {
-  background: rgba(153, 27, 27, 0.3);
+  background: rgba(153, 27, 27, 0.35);
   color: #fca5a5;
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
-/* Badges */
 .badge-success {
   background: rgba(34, 197, 94, 0.15);
   color: #16a34a;
@@ -937,9 +1642,7 @@ onMounted(() => {
   color: #ef4444;
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
-.log-row:hover {
-  background: var(--bg-card);
-}
+.log-row:hover { background: var(--bg-card); }
 .log-active {
   background: var(--bg-card);
   border-right: 3px solid var(--accent-blue);

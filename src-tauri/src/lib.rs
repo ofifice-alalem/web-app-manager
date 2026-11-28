@@ -3,6 +3,7 @@
 pub mod browser;
 pub mod commands;
 pub mod config;
+pub mod cron;
 pub mod database;
 pub mod executor;
 pub mod monitoring;
@@ -93,7 +94,24 @@ async fn run_application_lifecycle(
 ) {
     let shell_state = app.state::<ShellStateManager>();
 
-    let bundle = match resolve_config_dir().and_then(|dir| load_config_bundle_from_dir(&dir)) {
+    let config_dir = match resolve_config_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            eprintln!("Configuration error: {err}");
+            let _ = publish_shell_status(
+                &app,
+                shell_state.inner(),
+                ShellStatusDto {
+                    phase: ShellPhase::Unavailable,
+                    message: GENERIC_UNAVAILABLE_MSG.to_string(),
+                    target_url: None,
+                },
+            );
+            return;
+        }
+    };
+
+    let bundle = match load_config_bundle_from_dir(&config_dir) {
         Ok(bundle) => bundle,
         Err(err) => {
             eprintln!("Configuration error: {err}");
@@ -130,6 +148,7 @@ async fn run_application_lifecycle(
     };
 
     let executor = CommandExecutor::new();
+    cron::spawn_cron_scheduler(config_dir, log_manager.clone());
     let Ok(service_manager) = ServiceManager::new(bundle.services.clone(), executor.clone()) else {
         let _ = publish_shell_status(
             &app,
