@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إعدادات تقنية - النسخ الاحتياطي والاستيراد</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = { darkMode: 'class' }
+    </script>
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* --- DARK THEME --- */
+        html.dark body { background-color: #171d25; color: #c6d4df; }
+        html.dark .steam-window-bar { background-color: #171a21; border-color: #2a3440; }
+        html.dark .steam-sidebar { background-color: #12161c; border-color: #2e3c4d; }
+        html.dark .steam-panel { background-color: #1b2838; border-color: #2e3c4d; }
+        html.dark .steam-card { background-color: #212b36; border-color: #2e3c4d; }
+        html.dark .steam-input { background-color: #0e141b; border-color: #2e3c4d; color: #66c0f4; color-scheme: dark; }
+        html.dark .steam-nav-active { background-color: #212b36; color: #66c0f4; border-right-color: #47bfff; }
+        html.dark .steam-nav-idle { color: #8f98a0; }
+        html.dark .steam-nav-idle:hover { background-color: #1b2838; color: #fff; }
+
+        /* --- LIGHT THEME --- */
+        html:not(.dark) body { background-color: #f1f5f9; color: #1e293b; }
+        html:not(.dark) .steam-window-bar { background-color: #ffffff; border-color: #e2e8f0; }
+        html:not(.dark) .steam-sidebar { background-color: #f8fafc; border-color: #e2e8f0; }
+        html:not(.dark) .steam-panel { background-color: #ffffff; border-color: #e2e8f0; }
+        html:not(.dark) .steam-card { background-color: #f8fafc; border-color: #e2e8f0; }
+        html:not(.dark) .steam-input { background-color: #ffffff; border-color: #cbd5e1; color: #0284c7; color-scheme: light; }
+        html:not(.dark) .steam-nav-active { background-color: #e0f2fe; color: #0284c7; border-right-color: #0284c7; }
+        html:not(.dark) .steam-nav-idle { color: #64748b; }
+        html:not(.dark) .steam-nav-idle:hover { background-color: #f1f5f9; color: #0f172a; }
+
+        .steam-btn-primary {
+            background: linear-gradient(90deg, #47bfff 0%, #1a9fff 100%);
+            box-shadow: 0 0 12px rgba(71, 191, 255, 0.25);
+        }
+        .steam-btn-green {
+            background: linear-gradient(90deg, #5c7e10 0%, #75a017 100%);
+            box-shadow: 0 0 10px rgba(117, 160, 23, 0.25);
+        }
+        .steam-btn-green:hover {
+            background: linear-gradient(90deg, #6c9313 0%, #8bc01b 100%);
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #64748b; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #0284c7; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden select-none">
+
+    <!-- Steam Top Window Header -->
+    <div class="fixed top-0 left-0 right-0 h-11 steam-window-bar border-b flex items-center justify-between px-4 z-50 transition-colors">
+        <div class="flex items-center gap-3">
+            <img src="../assets/img/logo.png" alt="Logo" class="h-6 w-6 object-contain">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8f98a0]">Taqniya Settings // النسخ الاحتياطي والاستيراد</span>
+        </div>
+
+        <div class="flex items-center gap-4 text-xs font-mono">
+            <div class="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-[#12161c] border border-slate-300 dark:border-[#2e3c4d] rounded-full">
+                <button id="navBtnLight" onclick="setTheme(false)" class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-sans font-bold transition text-slate-600 dark:text-slate-400">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                    <span>فاتح</span>
+                </button>
+                <button id="navBtnDark" onclick="setTheme(true)" class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-sans font-bold transition text-slate-600 dark:text-slate-400">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <span>داكن</span>
+                </button>
+            </div>
+
+            <a href="../index.html" class="hover:underline transition text-xs font-sans text-sky-600 dark:text-sky-400 font-bold">بوابة المعاينة ←</a>
+            <span class="hover:text-black dark:hover:text-white cursor-pointer hidden sm:inline">_</span>
+            <span class="hover:text-black dark:hover:text-white cursor-pointer hidden sm:inline">□</span>
+            <span class="hover:text-rose-500 cursor-pointer hidden sm:inline">✕</span>
+        </div>
+    </div>
+
+    <div class="flex flex-1 pt-11 h-full w-full">
+
+        <!-- Steam Left Sidebar -->
+        <aside class="w-64 steam-sidebar border-l flex flex-col justify-between shrink-0 transition-colors">
+            <div>
+                <div class="p-5 border-b border-slate-200 dark:border-[#2e3c4d]/60 flex items-center gap-3">
+                    <div class="relative">
+                        <img src="../assets/img/logo.png" alt="Logo" class="h-10 w-10 p-1 rounded-lg bg-slate-100 dark:bg-[#212b36] border border-sky-500/40 shadow-sm">
+                        <span class="absolute bottom-0 left-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white dark:border-[#12161c]"></span>
+                    </div>
+                    <div>
+                        <div class="text-xs font-extrabold text-slate-800 dark:text-white">منظومة المبيعات</div>
+                        <div class="text-[10px] text-sky-600 dark:text-[#66c0f4] font-mono">DOCKER // ACTIVE</div>
+                    </div>
+                </div>
+
+                <nav class="p-3 space-y-1.5 text-xs font-bold">
+                    <a href="setup.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded steam-nav-idle transition">
+                        <svg class="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/>
+                        </svg>
+                        <span>قواعد الاستعادة والربط</span>
+                    </a>
+
+                    <a href="cron.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded steam-nav-idle transition">
+                        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                        <span>المهام المجدولة (Cron)</span>
+                    </a>
+
+                    <a href="backups.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded steam-nav-active border-r-4 shadow-sm transition">
+                        <svg class="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                        </svg>
+                        <span>النسخ الاحتياطي والاستيراد</span>
+                    </a>
+
+                    <a href="logs.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded steam-nav-idle transition">
+                        <svg class="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/>
+                            <path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/>
+                        </svg>
+                        <span>سجل الأحداث والعمليات</span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="p-4 border-t border-slate-200 dark:border-[#2e3c4d]/60 text-[11px] text-slate-500 dark:text-[#626e7b] space-y-1">
+                <div>مجلد النسخ: <span class="font-mono text-slate-700 dark:text-[#c6d4df]" dir="ltr">~/backups/perfumes_db</span></div>
+                <div>المساحة المستخدمة: <span class="text-sky-600 dark:text-[#66c0f4] font-bold">142.8 MB (10 نسخ)</span></div>
+            </div>
+        </aside>
+
+        <!-- Steam Main Content Area -->
+        <main class="flex-1 overflow-y-auto p-8 space-y-6 transition-colors">
+            <div class="max-w-5xl mx-auto space-y-6">
+
+                <!-- Page Top Bar -->
+                <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#2e3c4d]">
+                    <div>
+                        <h2 class="text-2xl font-black text-slate-900 dark:text-white tracking-wide">النسخ الاحتياطي واستعادة البيانات (Import / Restore)</h2>
+                        <p class="text-xs text-slate-500 dark:text-[#8f98a0] mt-1">استعراض النسخ المحفوظة من الحاويات، أخذ نسخة فورية، أو رفع واستيراد أي نسخة إلى الحاوية</p>
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <button onclick="alertRestore('تم أخذ نسخة احتياطية فورية جديدة بنجاح!')" class="steam-btn-primary px-5 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>أخذ نسخة الآن</span>
+                        </button>
+                        <button onclick="openUploadExternal()" class="steam-btn-green px-5 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline>
+                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                            <span>استيراد ملف خارجي للحاوية</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary Stats Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="steam-panel border rounded-lg p-4 flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] font-bold text-slate-500 dark:text-[#8f98a0]">عدد النسخ المتوفرة</div>
+                            <div class="text-xl font-black text-slate-900 dark:text-white font-mono mt-1">10 / 10</div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-[#a4d007]">تدوير تلقائي</span>
+                    </div>
+
+                    <div class="steam-panel border rounded-lg p-4 flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] font-bold text-slate-500 dark:text-[#8f98a0]">آخر نسخة محفوظة</div>
+                            <div class="text-sm font-black text-sky-600 dark:text-[#66c0f4] font-mono mt-1">2026-11-28 10:00</div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-[#66c0f4]">perfumes_db</span>
+                    </div>
+
+                    <div class="steam-panel border rounded-lg p-4 flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] font-bold text-slate-500 dark:text-[#8f98a0]">إجمالي حجم النسخ</div>
+                            <div class="text-xl font-black text-slate-900 dark:text-white font-mono mt-1">142.8 MB</div>
+                        </div>
+                        <span class="text-xs font-mono text-slate-400">.sql.gz</span>
+                    </div>
+                </div>
+
+                <!-- Status Alert Banner -->
+                <div id="statusBanner" class="hidden items-center justify-between rounded-lg px-4 py-3 text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-[#a4d007] border border-emerald-500/30">
+                    <span id="statusBannerText"></span>
+                    <button onclick="document.getElementById('statusBanner').classList.add('hidden')" class="opacity-70 hover:opacity-100">✕</button>
+                </div>
+
+                <!-- Backups Table Panel -->
+                <div class="steam-panel border rounded-lg overflow-hidden shadow-sm">
+                    <div class="p-4 border-b border-slate-200 dark:border-[#2e3c4d] flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="text-sm font-extrabold text-sky-600 dark:text-[#66c0f4] flex items-center gap-2">
+                            <span class="w-2 h-2 bg-sky-500 rounded-full"></span>
+                            <span>سجل النسخ الاحتياطية المحفوظة محلياً</span>
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <select class="steam-input border rounded px-3 py-1.5 text-xs font-bold">
+                                <option>كل الحاويات (perfumes_db)</option>
+                                <option>perfumes_app</option>
+                            </select>
+                            <button class="px-3 py-1.5 rounded text-xs font-bold border border-slate-300 dark:border-[#2e3c4d] hover:border-sky-500">تحديث القائمة</button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-right text-xs">
+                            <thead class="steam-card border-b border-slate-200 dark:border-[#2e3c4d] text-slate-500 dark:text-[#8f98a0]">
+                                <tr>
+                                    <th class="py-3 px-4 font-bold">اسم ملف النسخة</th>
+                                    <th class="py-3 px-4 font-bold">الحاوية المصدر</th>
+                                    <th class="py-3 px-4 font-bold">تاريخ الإنشاء</th>
+                                    <th class="py-3 px-4 font-bold">الحجم</th>
+                                    <th class="py-3 px-4 font-bold text-center">الإجراءات (استيراد / حذف)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-[#2e3c4d]">
+                                <!-- Row 1 -->
+                                <tr class="hover:bg-slate-50 dark:hover:bg-[#212b36]/60 transition">
+                                    <td class="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
+                                        perfumes_db_2026-11-28_10-00.sql
+                                        <span class="mr-2 px-1.5 py-0.5 rounded text-[9px] bg-emerald-500/20 text-emerald-600 dark:text-[#a4d007]">الأحدث</span>
+                                    </td>
+                                    <td class="py-3.5 px-4 font-mono text-sky-600 dark:text-[#66c0f4]">perfumes_db</td>
+                                    <td class="py-3.5 px-4 font-mono text-slate-500 dark:text-[#8f98a0]" dir="ltr">2026-11-28 10:00:02</td>
+                                    <td class="py-3.5 px-4 font-mono">14.6 MB</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button onclick="openRestoreModal('perfumes_db_2026-11-28_10-00.sql', 'perfumes_db')" class="steam-btn-green px-3 py-1.5 rounded text-[11px] font-black text-white flex items-center gap-1.5 transition">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                                </svg>
+                                                <span>استيراد للحاوية</span>
+                                            </button>
+                                            <button class="px-2.5 py-1.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition">حذف</button>
+                                        </div>
+                                    </td>
+                                </tr>
+
+                                <!-- Row 2 -->
+                                <tr class="hover:bg-slate-50 dark:hover:bg-[#212b36]/60 transition">
+                                    <td class="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white" dir="ltr">perfumes_db_2026-11-27_10-00.sql</td>
+                                    <td class="py-3.5 px-4 font-mono text-sky-600 dark:text-[#66c0f4]">perfumes_db</td>
+                                    <td class="py-3.5 px-4 font-mono text-slate-500 dark:text-[#8f98a0]" dir="ltr">2026-11-27 10:00:01</td>
+                                    <td class="py-3.5 px-4 font-mono">14.4 MB</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button onclick="openRestoreModal('perfumes_db_2026-11-27_10-00.sql', 'perfumes_db')" class="steam-btn-green px-3 py-1.5 rounded text-[11px] font-black text-white flex items-center gap-1.5 transition">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                                </svg>
+                                                <span>استيراد للحاوية</span>
+                                            </button>
+                                            <button class="px-2.5 py-1.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition">حذف</button>
+                                        </div>
+                                    </td>
+                                </tr>
+
+                                <!-- Row 3 -->
+                                <tr class="hover:bg-slate-50 dark:hover:bg-[#212b36]/60 transition">
+                                    <td class="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white" dir="ltr">perfumes_db_2026-11-26_10-00.sql</td>
+                                    <td class="py-3.5 px-4 font-mono text-sky-600 dark:text-[#66c0f4]">perfumes_db</td>
+                                    <td class="py-3.5 px-4 font-mono text-slate-500 dark:text-[#8f98a0]" dir="ltr">2026-11-26 10:00:04</td>
+                                    <td class="py-3.5 px-4 font-mono">14.1 MB</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button onclick="openRestoreModal('perfumes_db_2026-11-26_10-00.sql', 'perfumes_db')" class="steam-btn-green px-3 py-1.5 rounded text-[11px] font-black text-white flex items-center gap-1.5 transition">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                                </svg>
+                                                <span>استيراد للحاوية</span>
+                                            </button>
+                                            <button class="px-2.5 py-1.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition">حذف</button>
+                                        </div>
+                                    </td>
+                                </tr>
+
+                                <!-- Row 4 (Oldest) -->
+                                <tr class="hover:bg-slate-50 dark:hover:bg-[#212b36]/60 transition opacity-85">
+                                    <td class="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
+                                        perfumes_db_2026-11-19_10-00.sql
+                                        <span class="mr-2 px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-600 dark:text-amber-400">الأقدم (ستُحذف غداً)</span>
+                                    </td>
+                                    <td class="py-3.5 px-4 font-mono text-sky-600 dark:text-[#66c0f4]">perfumes_db</td>
+                                    <td class="py-3.5 px-4 font-mono text-slate-500 dark:text-[#8f98a0]" dir="ltr">2026-11-19 10:00:00</td>
+                                    <td class="py-3.5 px-4 font-mono">13.8 MB</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button onclick="openRestoreModal('perfumes_db_2026-11-19_10-00.sql', 'perfumes_db')" class="steam-btn-green px-3 py-1.5 rounded text-[11px] font-black text-white flex items-center gap-1.5 transition">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                                </svg>
+                                                <span>استيراد للحاوية</span>
+                                            </button>
+                                            <button class="px-2.5 py-1.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition">حذف</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Restore Confirmation Modal -->
+    <div id="restoreModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="steam-panel border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#2e3c4d]">
+                <h3 class="text-base font-black text-amber-500">تأكيد استيراد ورفع النسخة للحاوية</h3>
+                <button onclick="closeRestoreModal()" class="text-slate-400 hover:text-rose-500">✕</button>
+            </div>
+            <p class="text-xs leading-relaxed text-slate-600 dark:text-[#c6d4df]">
+                سيتم رفع الملف <span id="restoreFileName" class="font-mono font-bold text-sky-500" dir="ltr"></span> واستيراده مباشرة إلى الحاوية <span id="restoreContainerName" class="font-mono font-bold text-emerald-500"></span>.
+                <br><br>
+                <span class="text-amber-600 dark:text-amber-400 font-bold">تنبيه:</span> سيتم استبدال البيانات الحالية داخل قاعدة البيانات بهذه النسخة.
+            </p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeRestoreModal()" class="px-4 py-2 rounded text-xs font-bold border border-slate-300 dark:border-[#2e3c4d]">إلغاء</button>
+                <button onclick="confirmRestore()" class="steam-btn-green px-5 py-2 rounded text-xs font-black text-white">تأكيد الاستيراد الآن</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedFile = '';
+        function setTheme(isDark) {
+            const html = document.documentElement;
+            const btnLight = document.getElementById('navBtnLight');
+            const btnDark = document.getElementById('navBtnDark');
+            if (isDark) {
+                html.classList.add('dark');
+                btnDark.className = 'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-sans font-bold transition bg-[#212b36] text-[#66c0f4] shadow-sm';
+                btnLight.className = 'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-sans font-bold transition text-[#8f98a0] hover:text-white';
+                localStorage.setItem('theme', 'dark');
+            } else {
+                html.classList.remove('dark');
+                btnLight.className = 'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-sans font-bold transition bg-white text-sky-600 shadow-sm';
+                btnDark.className = 'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-sans font-bold transition text-slate-500 hover:text-slate-900';
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+        function openRestoreModal(file, container) {
+            selectedFile = file;
+            document.getElementById('restoreFileName').textContent = file;
+            document.getElementById('restoreContainerName').textContent = container;
+            document.getElementById('restoreModal').classList.remove('hidden');
+        }
+        function closeRestoreModal() {
+            document.getElementById('restoreModal').classList.add('hidden');
+        }
+        function confirmRestore() {
+            closeRestoreModal();
+            alertRestore(`✓ تم استيراد النسخة (${selectedFile}) إلى الحاوية perfumes_db بنجاح.`);
+        }
+        function openUploadExternal() {
+            alertRestore('✓ تم اختيار ملف خارجي ورفعه لاستيراده في الحاوية perfumes_db.');
+        }
+        function alertRestore(msg) {
+            const b = document.getElementById('statusBanner');
+            document.getElementById('statusBannerText').textContent = msg;
+            b.classList.remove('hidden');
+            b.classList.add('flex');
+        }
+
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+        setTheme(savedTheme === 'dark');
+    </script>
+</body>
+</html>
