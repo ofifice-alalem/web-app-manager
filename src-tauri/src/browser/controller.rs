@@ -16,6 +16,35 @@ const DEFAULT_WINDOW_HEIGHT: f64 = 800.0;
 const MIN_WINDOW_WIDTH: f64 = 800.0;
 const MIN_WINDOW_HEIGHT: f64 = 600.0;
 
+#[cfg(target_os = "linux")]
+const LINUX_SCROLL_PERF_SCRIPT: &str = r#"
+(() => {
+  const injectPerfStyles = () => {
+    if (document.getElementById('taqniya-webkit-scroll-opt')) return;
+    const style = document.createElement('style');
+    style.id = 'taqniya-webkit-scroll-opt';
+    style.textContent = `
+      html, body, aside, nav, [class*="sidebar"], [class*="overflow-y-auto"], [class*="overflow-auto"] {
+        scroll-behavior: auto !important;
+      }
+      aside, nav, [class*="sidebar"], [class*="overflow-y-auto"], [class*="overflow-auto"] {
+        will-change: scroll-position;
+      }
+      * {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectPerfStyles, { once: true });
+  } else {
+    injectPerfStyles();
+  }
+})();
+"#;
+
 /// Manages the main desktop window and its embedded WebView.
 pub struct BrowserController;
 
@@ -34,13 +63,24 @@ impl BrowserController {
         let pending_for_new_window = Arc::clone(&pending_external_open);
         let pending_for_download = Arc::clone(&pending_external_open);
 
-        WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, WebviewUrl::App("index.html".into()))
+        let mut builder = WebviewWindowBuilder::new(
+            app,
+            MAIN_WINDOW_LABEL,
+            WebviewUrl::App("index.html".into()),
+        )
             .title(DEFAULT_WINDOW_TITLE)
             .inner_size(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
             .min_inner_size(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
             .resizable(true)
             .maximized(true)
-            .center()
+            .center();
+
+        #[cfg(target_os = "linux")]
+        {
+            builder = builder.initialization_script(LINUX_SCROLL_PERF_SCRIPT);
+        }
+
+        let window = builder
             .on_navigation(move |url| {
                 let allowed = nav_policy
                     .read()
@@ -146,7 +186,19 @@ impl BrowserController {
                 _ => true,
             })
             .build()
-            .map_err(|err| BrowserError::WebViewOperation(err.to_string()))
+            .map_err(|err| BrowserError::WebViewOperation(err.to_string()))?;
+
+        #[cfg(target_os = "linux")]
+        {
+            use webkit2gtk::{SettingsExt, WebViewExt};
+            let _ = window.with_webview(|webview| {
+                if let Some(settings) = webview.inner().settings() {
+                    settings.set_enable_smooth_scrolling(false);
+                }
+            });
+        }
+
+        Ok(window)
     }
 
     /// Validates `target_url`, updates the navigation policy, and navigates the main WebView.
