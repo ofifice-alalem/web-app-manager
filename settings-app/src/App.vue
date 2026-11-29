@@ -96,6 +96,7 @@ const rules = ref<SimpleRuleForm[]>([
 ]);
 
 const logs = ref<LogEvent[]>([]);
+const ruleMetaById = ref<Record<string, { name: string; statusCodes: number[] }>>({});
 const selectedEventId = ref<number | null>(null);
 const executions = ref<CommandExecution[]>([]);
 
@@ -181,6 +182,20 @@ async function loadAll() {
 
     const parsedRules = JSON.parse(bundle.rulesJson);
     if (Array.isArray(parsedRules.rules) && parsedRules.rules.length > 0) {
+      const nextMeta: Record<string, { name: string; statusCodes: number[] }> = {};
+      for (const r of parsedRules.rules) {
+        if (r && typeof r.id === 'string' && r.id.trim()) {
+          const codes = Array.isArray(r.trigger?.status_codes)
+            ? r.trigger.status_codes.map((n: unknown) => Number(n)).filter((n: number) => !Number.isNaN(n))
+            : [];
+          nextMeta[r.id] = {
+            name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : r.id,
+            statusCodes: codes,
+          };
+        }
+      }
+      ruleMetaById.value = nextMeta;
+
       rules.value = parsedRules.rules.map((r: any): SimpleRuleForm => {
         const tr = r.trigger || {};
         let errorKind: SimpleErrorKind = 'connection_refused';
@@ -466,6 +481,36 @@ async function refreshLogs() {
   }
 }
 
+const selectedEvent = computed(() =>
+  logs.value.find((ev) => ev.id === selectedEventId.value) ?? null
+);
+
+function getLogRuleName(ev: LogEvent): string | null {
+  if (!ev.ruleId) return null;
+  const meta = ruleMetaById.value[ev.ruleId];
+  if (meta?.name) return meta.name;
+  if (ev.eventType === 'cron') {
+    const job = cronJobs.value.find((j) => j.id === ev.ruleId);
+    if (job?.name) return job.name;
+  }
+  return ev.ruleId;
+}
+
+function getLogErrorCode(ev: LogEvent): string | null {
+  const details = ev.triggerDetails || '';
+  const explicitMatch = details.match(/\b(?:HTTP|status|code|err(?:or)?)[:=\s#]+([1-5]\d{2})\b/i);
+  if (explicitMatch?.[1]) return explicitMatch[1];
+
+  const statusMatch = details.match(/\b([45]\d{2})\b/);
+  if (statusMatch?.[1]) return statusMatch[1];
+
+  if (ev.triggerType === 'http_status' && ev.ruleId) {
+    const codes = ruleMetaById.value[ev.ruleId]?.statusCodes;
+    if (codes && codes.length > 0) return codes.join(', ');
+  }
+  return null;
+}
+
 async function selectLog(eventId: number) {
   selectedEventId.value = eventId;
   try {
@@ -586,6 +631,16 @@ async function saveAllConfigs() {
     const rulesPayload = {
       rules: generatedRules,
     };
+
+    const nextMeta: Record<string, { name: string; statusCodes: number[] }> = {};
+    for (const r of generatedRules) {
+      const tr = r.trigger as { status_codes?: number[] };
+      nextMeta[r.id] = {
+        name: r.name,
+        statusCodes: Array.isArray(tr?.status_codes) ? tr.status_codes : [],
+      };
+    }
+    ruleMetaById.value = nextMeta;
 
     await invoke('save_config_file', {
       filename: 'app.json',
@@ -1435,13 +1490,21 @@ onMounted(() => {
                   :class="selectedEventId === ev.id ? 'log-active' : ''"
                   @click="selectLog(ev.id)"
                 >
-                  <div class="flex items-center justify-between">
+                  <div class="flex items-center justify-between gap-2">
                     <span class="font-bold text-main">{{ ev.triggerType }} ({{ ev.eventType }})</span>
                     <span
-                      class="px-2 py-0.5 rounded text-[10px] font-bold"
+                      class="px-2 py-0.5 rounded text-[10px] font-bold shrink-0"
                       :class="ev.status === 'succeeded' ? 'badge-success' : 'badge-error'"
                     >
                       {{ ev.status }}
+                    </span>
+                  </div>
+                  <div v-if="getLogRuleName(ev) || getLogErrorCode(ev)" class="flex flex-wrap items-center gap-1.5">
+                    <span v-if="getLogRuleName(ev)" class="rule-badge px-2 py-0.5 rounded text-[10px] font-bold">
+                      القاعدة: {{ getLogRuleName(ev) }}
+                    </span>
+                    <span v-if="getLogErrorCode(ev)" class="badge-error px-2 py-0.5 rounded text-[10px] font-mono font-bold" dir="ltr">
+                      رمز الخطأ: {{ getLogErrorCode(ev) }}
                     </span>
                   </div>
                   <div class="text-[11px] muted-text truncate">{{ ev.triggerDetails }}</div>
@@ -1450,9 +1513,19 @@ onMounted(() => {
               </div>
 
               <div class="lg:col-span-7 steam-box rounded-lg p-4 space-y-4 max-h-[500px] overflow-y-auto">
-                <div class="text-xs font-bold text-main border-b border-subtle pb-2 flex justify-between">
-                  <span>مخرجات الأوامر المنفذة</span>
-                  <span v-if="selectedEventId" class="font-mono accent-blue">حدث #{{ selectedEventId }}</span>
+                <div class="text-xs font-bold text-main border-b border-subtle pb-2 space-y-2">
+                  <div class="flex justify-between">
+                    <span>مخرجات الأوامر المنفذة</span>
+                    <span v-if="selectedEventId" class="font-mono accent-blue">حدث #{{ selectedEventId }}</span>
+                  </div>
+                  <div v-if="selectedEvent && (getLogRuleName(selectedEvent) || getLogErrorCode(selectedEvent))" class="flex flex-wrap items-center gap-2">
+                    <span v-if="getLogRuleName(selectedEvent)" class="rule-badge px-2 py-0.5 rounded text-[11px] font-bold">
+                      القاعدة المطبّقة: {{ getLogRuleName(selectedEvent) }}
+                    </span>
+                    <span v-if="getLogErrorCode(selectedEvent)" class="badge-error px-2 py-0.5 rounded text-[11px] font-mono font-bold" dir="ltr">
+                      رمز الخطأ: {{ getLogErrorCode(selectedEvent) }}
+                    </span>
+                  </div>
                 </div>
 
                 <div v-if="executions.length === 0" class="text-xs muted-text py-8 text-center">

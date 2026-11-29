@@ -7,6 +7,9 @@ OUT_DIR="$ROOT_DIR/deploay/linux"
 
 mkdir -p "$OUT_DIR" "$ROOT_DIR/deploay/windows"
 
+rm -rf "$ROOT_DIR/src-tauri/target/release/bundle/deb/"* "$ROOT_DIR/src-tauri/target/release/bundle/appimage/"* 2>/dev/null || true
+rm -rf "$ROOT_DIR/settings-app/src-tauri/target/release/bundle/deb/"* "$ROOT_DIR/settings-app/src-tauri/target/release/bundle/appimage/"* 2>/dev/null || true
+
 echo "Building Seller App (desktop-application-host) for Linux Mint..."
 cd "$ROOT_DIR"
 npm install
