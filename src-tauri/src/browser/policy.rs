@@ -109,6 +109,19 @@ impl NavigationPolicy {
             return true;
         }
 
+        let scheme = url.scheme().to_ascii_lowercase();
+        if scheme == "blob" {
+            // Client-side file exports (PDF/Excel) use `blob:<origin>/<uuid>` URLs.
+            return Url::parse(url.path())
+                .ok()
+                .filter(|inner| !inner.scheme().eq_ignore_ascii_case("blob"))
+                .is_some_and(|inner| self.is_navigation_allowed(&inner));
+        }
+
+        if scheme == "data" {
+            return self.allowed_target.is_some();
+        }
+
         let Some(allowed) = &self.allowed_target else {
             return false;
         };
@@ -182,5 +195,30 @@ mod tests {
         assert!(policy.is_navigation_allowed(&shell_url));
         assert!(!policy.is_navigation_allowed(&different_port));
         assert!(!policy.is_navigation_allowed(&external));
+    }
+
+    #[test]
+    fn allows_same_origin_blob_and_data_downloads() {
+        let policy = NavigationPolicy::with_target_url("http://127.0.0.1:8000/dashboard")
+            .expect("valid target URL");
+
+        let allowed_blob =
+            Url::parse("blob:http://127.0.0.1:8000/550e8400-e29b-41d4-a716-446655440000").unwrap();
+        let external_blob =
+            Url::parse("blob:https://example.com/550e8400-e29b-41d4-a716-446655440000").unwrap();
+        let nested_blob =
+            Url::parse("blob:blob:http://127.0.0.1:8000/550e8400-e29b-41d4-a716-446655440000")
+                .unwrap();
+        let data_export =
+            Url::parse("data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,UEsDBBQ=")
+                .unwrap();
+
+        assert!(policy.is_navigation_allowed(&allowed_blob));
+        assert!(!policy.is_navigation_allowed(&external_blob));
+        assert!(!policy.is_navigation_allowed(&nested_blob));
+        assert!(policy.is_navigation_allowed(&data_export));
+
+        let unconfigured = NavigationPolicy::default();
+        assert!(!unconfigured.is_navigation_allowed(&data_export));
     }
 }

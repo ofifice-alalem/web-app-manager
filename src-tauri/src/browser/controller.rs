@@ -1,9 +1,10 @@
 //! Tauri WebView window lifecycle and navigation control.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tokio::sync::Notify;
 
 use super::policy::{BrowserError, NavigationPolicy};
@@ -29,6 +30,9 @@ impl BrowserController {
         let nav_policy = Arc::clone(&policy);
         let new_window_policy = Arc::clone(&policy);
         let app_for_new_window = app.clone();
+        let pending_external_open = Arc::new(Mutex::new(HashSet::<String>::new()));
+        let pending_for_new_window = Arc::clone(&pending_external_open);
+        let pending_for_download = Arc::clone(&pending_external_open);
 
         WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, WebviewUrl::App("index.html".into()))
             .title(DEFAULT_WINDOW_TITLE)
@@ -37,9 +41,25 @@ impl BrowserController {
             .resizable(true)
             .maximized(true)
             .center()
-            .on_navigation(move |url| match nav_policy.read() {
-                Ok(guard) => guard.is_navigation_allowed(url),
-                Err(_) => false,
+            .on_navigation(move |url| {
+                let allowed = nav_policy
+                    .read()
+                    .map(|guard| guard.is_navigation_allowed(&url))
+                    .unwrap_or(false);
+
+                if !allowed {
+                    return false;
+                }
+
+                let scheme = url.scheme().to_ascii_lowercase();
+                if (scheme == "http" || scheme == "https")
+                    && url.path().to_ascii_lowercase().ends_with(".pdf")
+                {
+                    open_target_externally(url.as_str());
+                    return false;
+                }
+
+                true
             })
             .on_page_load(move |window, payload| {
                 if payload.url().scheme() == "chrome-error" {
@@ -60,19 +80,70 @@ impl BrowserController {
                 }
             })
             .on_new_window(move |url, _features| {
-                // Keep allowed links inside the main WebView instead of spawning an external browser.
                 let allowed = new_window_policy
                     .read()
                     .map(|guard| guard.is_navigation_allowed(&url))
                     .unwrap_or(false);
 
-                if allowed {
+                if !allowed {
+                    return NewWindowResponse::Deny;
+                }
+
+                let scheme = url.scheme().to_ascii_lowercase();
+                if scheme == "http" || scheme == "https" {
+                    open_target_externally(url.as_str());
+                    return NewWindowResponse::Deny;
+                }
+
+                // `blob:` and `data:` URLs cannot be opened directly by an external browser,
+                // so download them via the main WebView and open the saved file externally.
+                if scheme == "blob" || scheme == "data" {
+                    if let Ok(mut pending) = pending_for_new_window.lock() {
+                        pending.insert(url.as_str().to_string());
+                    }
                     if let Some(window) = app_for_new_window.get_webview_window(MAIN_WINDOW_LABEL) {
-                        let _ = window.navigate(url);
+                        if let Ok(quoted_url) = serde_json::to_string(url.as_str()) {
+                            let script = format!(
+                                "(() => {{ const a = document.createElement('a'); a.href = {quoted_url}; a.download = 'document.pdf'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); }})();"
+                            );
+                            let _ = window.eval(&script);
+                        }
                     }
                 }
 
                 NewWindowResponse::Deny
+            })
+            .on_download(move |_webview, event| match event {
+                DownloadEvent::Requested {
+                    url: _,
+                    destination,
+                } => {
+                    if let Some(parent) = destination.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    true
+                }
+                DownloadEvent::Finished { url, path, success } => {
+                    let should_open_externally = pending_for_download
+                        .lock()
+                        .map(|mut pending| pending.remove(url.as_str()))
+                        .unwrap_or(false);
+
+                    if success {
+                        if should_open_externally {
+                            if let Some(file_path) = path.as_deref() {
+                                open_target_externally(&file_path.to_string_lossy());
+                            }
+                        }
+                    } else {
+                        eprintln!(
+                            "WebView download failed for {url} (destination: {:?})",
+                            path
+                        );
+                    }
+                    true
+                }
+                _ => true,
             })
             .build()
             .map_err(|err| BrowserError::WebViewOperation(err.to_string()))
@@ -126,5 +197,21 @@ impl BrowserController {
     fn get_main_window(app: &AppHandle) -> Result<WebviewWindow, BrowserError> {
         app.get_webview_window(MAIN_WINDOW_LABEL)
             .ok_or_else(|| BrowserError::WindowNotFound(MAIN_WINDOW_LABEL.to_string()))
+    }
+}
+
+/// Opens a URL or local file path using the system's default external handler.
+fn open_target_externally(target: &str) {
+    #[cfg(target_os = "linux")]
+    let result = std::process::Command::new("xdg-open").arg(target).spawn();
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", target])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(target).spawn();
+
+    if let Err(err) = result {
+        eprintln!("Failed to open '{target}' externally: {err}");
     }
 }
