@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import companyLogo from './assets/logo.ico';
 
+const osLabel = navigator.userAgent.includes('Windows') ? 'Windows x64' : 'Linux x64';
+
 type Tab = 'setup' | 'cron' | 'cron-detail' | 'backups' | 'logs';
 type SimpleErrorKind = 'connection_refused' | 'http_status' | 'timeout';
 
@@ -767,7 +769,7 @@ onMounted(() => {
           </button>
         </div>
 
-        <span class="muted-text font-mono">v1.0.0 (Linux x64)</span>
+        <span class="muted-text font-mono">v1.0.0 ({{ osLabel }})</span>
       </div>
     </header>
 

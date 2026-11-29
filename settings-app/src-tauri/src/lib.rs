@@ -106,8 +106,11 @@ fn resolve_shared_config_dir() -> Result<PathBuf, String> {
         if let Ok(home) = std::env::var("HOME") {
             return Ok(PathBuf::from(home).join(".config").join(HOST_APP_DIR_NAME));
         }
-        Ok(PathBuf::from("/etc").join(HOST_APP_DIR_NAME))
+        return Ok(PathBuf::from("/etc").join(HOST_APP_DIR_NAME));
     }
+
+    #[cfg(target_os = "windows")]
+    Ok(PathBuf::from("config"))
 }
 
 fn read_or_default(dir: &Path, filename: &str, default_json: &str) -> Result<String, String> {
