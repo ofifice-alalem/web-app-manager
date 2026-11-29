@@ -930,6 +930,104 @@ fn import_external_backup_bytes(
     import_backup_to_container(dest.display().to_string(), container_name, database_name)
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSettingsResultDto {
+    pub file_path: String,
+    pub json_content: String,
+}
+
+#[tauri::command]
+fn export_settings_bundle(app: tauri::AppHandle) -> Result<ExportSettingsResultDto, String> {
+    let dir = resolve_shared_config_dir()?;
+    let app_raw = read_or_default(&dir, "app.json", DEFAULT_APP_JSON)?;
+    let services_raw = read_or_default(&dir, "services.json", DEFAULT_SERVICES_JSON)?;
+    let rules_raw = read_or_default(&dir, "recovery-rules.json", DEFAULT_RULES_JSON)?;
+    let cron_jobs = read_cron_disk()?;
+
+    let app_val: serde_json::Value =
+        serde_json::from_str(&app_raw).map_err(|e| format!("فشل قراءة app.json: {e}"))?;
+    let services_val: serde_json::Value =
+        serde_json::from_str(&services_raw).map_err(|e| format!("فشل قراءة services.json: {e}"))?;
+    let rules_val: serde_json::Value = serde_json::from_str(&rules_raw)
+        .map_err(|e| format!("فشل قراءة recovery-rules.json: {e}"))?;
+
+    let bundle = serde_json::json!({
+        "version": 1,
+        "exportedAt": Local::now().to_rfc3339(),
+        "app": app_val,
+        "services": services_val,
+        "recoveryRules": rules_val,
+        "cronJobs": cron_jobs,
+    });
+
+    let pretty = serde_json::to_string_pretty(&bundle)
+        .map_err(|e| format!("فشل تنسيق ملف التصدير: {e}"))?;
+
+    let export_dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().home_dir())
+        .unwrap_or_else(|_| dir.clone());
+    fs::create_dir_all(&export_dir)
+        .map_err(|e| format!("فشل الوصول إلى مجلد التنزيلات '{}': {e}", export_dir.display()))?;
+
+    let filename = format!(
+        "taqniya-settings_{}.json",
+        Local::now().format("%Y-%m-%d_%H-%M-%S")
+    );
+    let target_path = export_dir.join(filename);
+    fs::write(&target_path, format!("{pretty}\n"))
+        .map_err(|e| format!("فشل حفظ ملف التصدير '{}': {e}", target_path.display()))?;
+
+    Ok(ExportSettingsResultDto {
+        file_path: target_path.display().to_string(),
+        json_content: pretty,
+    })
+}
+
+#[tauri::command]
+fn import_settings_bundle(json_content: String) -> Result<String, String> {
+    let bundle: serde_json::Value = serde_json::from_str(&json_content)
+        .map_err(|e| format!("ملف الإعدادات غير صالح (JSON Error): {e}"))?;
+
+    let app_val = bundle
+        .get("app")
+        .ok_or_else(|| "الملف لا يحتوي على قسم 'app'.".to_string())?;
+    let services_val = bundle
+        .get("services")
+        .ok_or_else(|| "الملف لا يحتوي على قسم 'services'.".to_string())?;
+    let rules_val = bundle
+        .get("recoveryRules")
+        .ok_or_else(|| "الملف لا يحتوي على قسم 'recoveryRules'.".to_string())?;
+
+    let dir = resolve_shared_config_dir()?;
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("فشل إنشاء مجلد الإعدادات '{}': {e}", dir.display()))?;
+
+    let write_json = |name: &str, val: &serde_json::Value| -> Result<(), String> {
+        let pretty = serde_json::to_string_pretty(val)
+            .map_err(|e| format!("فشل تنسيق {name}: {e}"))?;
+        fs::write(dir.join(name), format!("{pretty}\n"))
+            .map_err(|e| format!("فشل كتابة {name}: {e}"))
+    };
+
+    write_json("app.json", app_val)?;
+    write_json("services.json", services_val)?;
+    write_json("recovery-rules.json", rules_val)?;
+
+    if let Some(cron_val) = bundle.get("cronJobs") {
+        let mut jobs: Vec<CronJobDto> = serde_json::from_value(cron_val.clone())
+            .map_err(|e| format!("تنسيق المهام المجدولة غير صالح: {e}"))?;
+        for job in &mut jobs {
+            job.last_scheduled_at = None;
+        }
+        write_cron_disk(jobs)?;
+    }
+
+    Ok("تم استيراد جميع الإعدادات (الربط، قواعد الاستعادة، والمهام المجدولة) بنجاح.".to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -945,7 +1043,9 @@ pub fn run() {
             list_backups,
             delete_backup_file,
             import_backup_to_container,
-            import_external_backup_bytes
+            import_external_backup_bytes,
+            export_settings_bundle,
+            import_settings_bundle
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktop Host Settings");

@@ -111,6 +111,7 @@ const restoreTarget = ref<BackupFile | null>(null);
 const restoreDbName = ref('perfumes');
 const isRestoring = ref(false);
 const externalFileInput = ref<HTMLInputElement | null>(null);
+const settingsImportInput = ref<HTMLInputElement | null>(null);
 
 const totalBackupSizeMb = computed(() => {
   const total = backups.value.reduce((acc, b) => acc + b.sizeBytes, 0);
@@ -613,6 +614,44 @@ async function saveAllConfigs() {
   }
 }
 
+async function exportAllSettings() {
+  feedback.value = null;
+  try {
+    const res = await invoke<{ filePath: string; jsonContent: string }>('export_settings_bundle');
+    feedback.value = {
+      type: 'ok',
+      text: `تم تصدير جميع الإعدادات بنجاح إلى: ${res.filePath}`,
+    };
+  } catch (err) {
+    feedback.value = {
+      type: 'err',
+      text: `فشل تصدير الإعدادات: ${String(err)}`,
+    };
+  }
+}
+
+function triggerImportSettingsPicker() {
+  settingsImportInput.value?.click();
+}
+
+async function handleImportSettingsFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  feedback.value = null;
+  try {
+    const jsonContent = await file.text();
+    const msg = await invoke<string>('import_settings_bundle', { jsonContent });
+    await loadAll();
+    await loadCronJobs();
+    feedback.value = { type: 'ok', text: msg };
+  } catch (err) {
+    feedback.value = { type: 'err', text: `فشل استيراد الإعدادات: ${String(err)}` };
+  } finally {
+    input.value = '';
+  }
+}
+
 onMounted(() => {
   const saved = window.localStorage.getItem('settings_theme');
   if (saved) {
@@ -775,22 +814,46 @@ onMounted(() => {
 
           <!-- TAB 1: SETUP -->
           <div v-if="activeTab === 'setup'" class="space-y-6">
-            <div class="flex items-center justify-between pb-4 border-b border-subtle">
+            <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-subtle">
               <div>
                 <h2 class="text-2xl font-black text-main tracking-wide">الربط واستعادة الخدمات</h2>
                 <p class="text-xs muted-text mt-1">تحديد رابط الخادم وقواعد الإنعاش التلقائي عند تعطل الخدمات</p>
               </div>
 
-              <button
-                :disabled="isSaving"
-                class="steam-btn-green flex items-center gap-2 px-6 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition disabled:opacity-50"
-                @click="saveAllConfigs"
-              >
-                <svg v-if="!isSaving" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
-                </svg>
-                <span>{{ isSaving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات' }}</span>
-              </button>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  class="steam-btn-secondary px-4 py-2.5 rounded text-xs font-bold transition flex items-center gap-1.5"
+                  @click="exportAllSettings"
+                >
+                  <span>↓ تصدير الإعدادات</span>
+                </button>
+                <button
+                  type="button"
+                  class="steam-btn-secondary px-4 py-2.5 rounded text-xs font-bold transition flex items-center gap-1.5"
+                  @click="triggerImportSettingsPicker"
+                >
+                  <span>↑ استيراد إعدادات</span>
+                </button>
+                <input
+                  ref="settingsImportInput"
+                  type="file"
+                  accept=".json"
+                  class="hidden"
+                  @change="handleImportSettingsFile"
+                />
+
+                <button
+                  :disabled="isSaving"
+                  class="steam-btn-green flex items-center gap-2 px-6 py-2.5 rounded text-xs font-black text-white uppercase tracking-wider transition disabled:opacity-50"
+                  @click="saveAllConfigs"
+                >
+                  <svg v-if="!isSaving" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+                  </svg>
+                  <span>{{ isSaving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات' }}</span>
+                </button>
+              </div>
             </div>
 
             <div class="steam-box rounded-lg p-6 space-y-4 shadow-sm">
