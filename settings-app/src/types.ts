@@ -6,7 +6,19 @@ export interface CommandStepForm {
   waitSeconds: number;
 }
 
+export interface ServiceEndpointForm {
+  id: string;
+  name: string;
+  url: string;
+  required: boolean;
+  timeoutSeconds: number;
+  startCommand: string;
+  restartCommand: string;
+  stopCommand: string;
+}
+
 export interface SimpleRuleForm {
+  serviceId: string;
   errorKind: SimpleErrorKind;
   httpCodesText: string;
   steps: CommandStepForm[];

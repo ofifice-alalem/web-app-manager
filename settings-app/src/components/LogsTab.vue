@@ -15,19 +15,17 @@ const props = defineProps<{
 const emit = defineEmits<{
   refresh: [];
   selectLog: [eventId: number];
+  clearLogs: [];
 }>();
 
 const filterMode = ref<FilterMode>('all');
+const showClearConfirm = ref(false);
 
 const filteredLogs = computed(() => {
   if (filterMode.value === 'all') return props.logs;
   if (filterMode.value === 'cron') return props.logs.filter((l) => l.eventType === 'cron');
   return props.logs.filter((l) => l.status === filterMode.value);
 });
-
-const selectedEvent = computed(
-  () => props.logs.find((ev) => ev.id === props.selectedEventId) ?? null
-);
 
 function getEventTitle(ev: LogEvent): string {
   if (ev.ruleId) {
@@ -59,6 +57,11 @@ function getLogErrorCode(ev: LogEvent): string | null {
 function formatTime(iso: string): string {
   return iso ? iso.slice(0, 16).replace('T', ' ') : '—';
 }
+
+function confirmClear() {
+  showClearConfirm.value = false;
+  emit('clearLogs');
+}
 </script>
 
 <template>
@@ -67,7 +70,7 @@ function formatTime(iso: string): string {
       <div class="space-y-1">
         <div class="text-xs font-numeral text-accent">04 // LOGS</div>
         <h1 class="text-2xl sm:text-3xl font-black tracking-tight">سجل العمليات</h1>
-        <p class="text-xs text-muted">اضغط على أي سجل لعرض تفاصيل الأمر المنفذ ومخرجاته</p>
+        <p class="text-xs text-muted">اضغط على أي عملية لفتح أو إغلاق تفاصيل الإصلاح أسفلها مباشرة</p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -85,10 +88,34 @@ function formatTime(iso: string): string {
             مهام مجدولة
           </button>
         </div>
+
         <button type="button" class="btn-outline text-xs py-1.5 px-3" @click="emit('refresh')">تحديث</button>
+
+        <button
+          v-if="logs.length > 0"
+          type="button"
+          class="btn-danger-ghost py-1.5 px-3"
+          @click="showClearConfirm = true"
+        >
+          مسح السجل
+        </button>
       </div>
     </div>
 
+    <!-- Inline Clear Confirmation Bar -->
+    <div v-if="showClearConfirm" class="mirage-panel p-4 flex flex-wrap items-center justify-between gap-3 border-[hsl(var(--status-error)/0.5)]">
+      <span class="text-xs font-bold text-[hsl(var(--status-error))]">
+        هل أنت متأكد من مسح جميع سجلات العمليات نهائياً؟
+      </span>
+      <div class="flex items-center gap-2">
+        <button type="button" class="btn-outline py-1 px-3 text-xs" @click="showClearConfirm = false">إلغاء</button>
+        <button type="button" class="btn-danger-ghost py-1 px-3 bg-[hsl(var(--destructive))] text-white" @click="confirmClear">
+          نعم، امسح الكل
+        </button>
+      </div>
+    </div>
+
+    <!-- Accordion DataTable -->
     <div class="mirage-table-wrap">
       <div v-if="filteredLogs.length === 0" class="p-10 text-center text-xs text-muted">
         لا توجد سجلات مطابقة حالياً.
@@ -105,56 +132,58 @@ function formatTime(iso: string): string {
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="ev in filteredLogs"
-            :key="ev.id"
-            class="cursor-pointer"
-            :class="selectedEventId === ev.id ? 'mirage-row-selected' : ''"
-            @click="emit('selectLog', ev.id)"
-          >
-            <td class="font-bold text-xs">{{ getEventTitle(ev) }}</td>
-            <td class="text-xs text-muted">{{ ev.eventType === 'cron' ? 'مهمة مجدولة' : 'استعادة' }}</td>
-            <td class="font-numeral text-xs" :class="getLogErrorCode(ev) ? 'text-[hsl(var(--status-error))]' : 'text-muted'">
-              {{ getLogErrorCode(ev) || '—' }}
-            </td>
-            <td class="font-numeral text-xs text-muted" dir="ltr">{{ formatTime(ev.startedAt) }}</td>
-            <td>
-              <span class="status-ink" :class="ev.status === 'succeeded' ? 'status-active' : 'status-error'">
-                {{ ev.status === 'succeeded' ? '● نجح' : '✕ فشل' }}
-              </span>
-            </td>
-            <td class="text-xs font-bold text-primary">التفاصيل ←</td>
-          </tr>
+          <template v-for="ev in filteredLogs" :key="ev.id">
+            <tr
+              class="cursor-pointer"
+              :class="selectedEventId === ev.id ? 'mirage-row-selected' : ''"
+              @click="emit('selectLog', ev.id)"
+            >
+              <td class="font-bold text-xs">{{ getEventTitle(ev) }}</td>
+              <td class="text-xs text-muted">{{ ev.eventType === 'cron' ? 'مهمة مجدولة' : 'استعادة' }}</td>
+              <td class="font-numeral text-xs" :class="getLogErrorCode(ev) ? 'text-[hsl(var(--status-error))]' : 'text-muted'">
+                {{ getLogErrorCode(ev) || '—' }}
+              </td>
+              <td class="font-numeral text-xs text-muted" dir="ltr">{{ formatTime(ev.startedAt) }}</td>
+              <td>
+                <span class="status-ink" :class="ev.status === 'succeeded' ? 'status-active' : 'status-error'">
+                  {{ ev.status === 'succeeded' ? '● نجح' : '✕ فشل' }}
+                </span>
+              </td>
+              <td class="text-xs font-bold text-primary whitespace-nowrap">
+                {{ selectedEventId === ev.id ? 'إخفاء ▲' : 'التفاصيل ▼' }}
+              </td>
+            </tr>
+
+            <!-- Accordion Expanded Row (directly under the clicked operation) -->
+            <tr v-if="selectedEventId === ev.id">
+              <td colspan="6" class="p-0">
+                <div class="border-r-2 border-[hsl(var(--primary))] bg-black/15 px-5 py-4 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="text-muted font-bold">
+                      تفاصيل التنفيذ — <span class="font-numeral text-accent">EVENT #{{ ev.id }}</span>
+                      • محاولات: <span class="font-numeral">{{ ev.attemptCount }}</span>
+                    </span>
+                    <span v-if="ev.triggerDetails" class="text-[11px] text-muted truncate max-w-md">{{ ev.triggerDetails }}</span>
+                  </div>
+
+                  <div v-if="executions.length === 0" class="text-xs text-muted py-2">
+                    لا توجد مخرجات أوامر مسجلة لهذا الحدث.
+                  </div>
+
+                  <div v-for="ex in executions" :key="ex.id" class="mirage-terminal p-4 space-y-2 text-xs font-mono" dir="ltr">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-[var(--terminal-cmd)] font-bold">$ {{ ex.executable }} {{ ex.arguments }}</span>
+                      <span class="text-[11px] text-muted">exit: {{ ex.exitCode ?? 'N/A' }} • {{ ex.durationMs }}ms</span>
+                    </div>
+                    <pre v-if="ex.stdout" class="p-3 bg-black/35 border border-[var(--terminal-border)] overflow-x-auto text-[11px] m-0">{{ ex.stdout }}</pre>
+                    <pre v-if="ex.stderr" class="p-3 bg-black/35 border border-[var(--terminal-border)] overflow-x-auto text-[11px] text-[var(--terminal-err)] m-0">{{ ex.stderr }}</pre>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </div>
-
-    <!-- Simple Unified Detail Panel -->
-    <section v-if="selectedEvent" class="mirage-card p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <h2 class="text-sm font-bold">{{ getEventTitle(selectedEvent) }}</h2>
-          <span class="status-ink" :class="selectedEvent.status === 'succeeded' ? 'status-active' : 'status-error'">
-            {{ selectedEvent.status === 'succeeded' ? '● نجح' : '✕ فشل' }}
-          </span>
-        </div>
-        <span class="font-numeral text-xs text-muted" dir="ltr">
-          EVENT #{{ selectedEvent.id }} • {{ selectedEvent.attemptCount }} attempt(s)
-        </span>
-      </div>
-
-      <div v-if="executions.length === 0" class="text-xs text-muted py-4">
-        لا توجد مخرجات أوامر مسجلة لهذا الحدث.
-      </div>
-
-      <div v-for="ex in executions" :key="ex.id" class="mirage-terminal p-4 space-y-2 text-xs font-mono" dir="ltr">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-[var(--terminal-cmd)] font-bold">$ {{ ex.executable }} {{ ex.arguments }}</span>
-          <span class="text-[11px] text-muted">exit: {{ ex.exitCode ?? 'N/A' }} • {{ ex.durationMs }}ms</span>
-        </div>
-        <pre v-if="ex.stdout" class="p-3 bg-black/35 border border-[var(--terminal-border)] overflow-x-auto text-[11px] m-0">{{ ex.stdout }}</pre>
-        <pre v-if="ex.stderr" class="p-3 bg-black/35 border border-[var(--terminal-border)] overflow-x-auto text-[11px] text-[var(--terminal-err)] m-0">{{ ex.stderr }}</pre>
-      </div>
-    </section>
   </div>
 </template>

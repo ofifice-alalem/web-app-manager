@@ -15,6 +15,7 @@ import type {
   CronRunResult,
   FeedbackMessage,
   LogEvent,
+  ServiceEndpointForm,
   SimpleErrorKind,
   SimpleRuleForm,
   Tab,
@@ -29,9 +30,22 @@ const feedback = ref<FeedbackMessage | null>(null);
 const isSaving = ref(false);
 
 const targetUrl = ref('http://127.0.0.1:8000');
-const startupTimeoutSeconds = ref(5);
+const startupTimeoutSeconds = ref(60);
+const services = ref<ServiceEndpointForm[]>([
+  {
+    id: 'main-app',
+    name: 'الخدمة الأساسية',
+    url: 'http://127.0.0.1:8000',
+    required: true,
+    timeoutSeconds: 5,
+    startCommand: '',
+    restartCommand: '',
+    stopCommand: '',
+  },
+]);
 const rules = ref<SimpleRuleForm[]>([
   {
+    serviceId: 'main-app',
     errorKind: 'connection_refused',
     httpCodesText: '500',
     steps: [{ commandText: 'docker restart app_container', waitSeconds: 3 }],
@@ -72,6 +86,27 @@ function parseCommandLine(cmdLine: string): { executable: string; args: string[]
   return { executable, args: parts.slice(1) };
 }
 
+function commandToText(cmdObj: any): string {
+  if (!cmdObj) return '';
+  const platform = cmdObj.platform_commands?.linux || cmdObj.platform_commands?.windows || cmdObj;
+  const exe = typeof platform?.executable === 'string' ? platform.executable.replace(/\.exe$/i, '') : '';
+  const args = Array.isArray(platform?.args) ? platform.args : [];
+  return [exe, ...args].filter(Boolean).join(' ');
+}
+
+function textToPlatformCommand(cmdLine: string, timeoutSeconds = 60): Record<string, unknown> | null {
+  const parsed = parseCommandLine(cmdLine);
+  if (!parsed) return null;
+  const winExe = parsed.executable;
+  const linuxExe = winExe.replace(/\.exe$/i, '');
+  return {
+    platform_commands: {
+      windows: { executable: winExe, args: parsed.args, timeout_seconds: timeoutSeconds },
+      linux: { executable: linuxExe, args: parsed.args, timeout_seconds: timeoutSeconds },
+    },
+  };
+}
+
 async function loadAll() {
   feedback.value = null;
   try {
@@ -88,9 +123,24 @@ async function loadAll() {
       targetUrl.value = parsedApp.application.url;
     }
     if (parsedApp.application?.startup_timeout_seconds) {
-      startupTimeoutSeconds.value = Number(parsedApp.application.startup_timeout_seconds) || 5;
+      startupTimeoutSeconds.value = Number(parsedApp.application.startup_timeout_seconds) || 60;
     }
 
+    const parsedServices = JSON.parse(bundle.servicesJson);
+    if (Array.isArray(parsedServices.services) && parsedServices.services.length > 0) {
+      services.value = parsedServices.services.map((s: any): ServiceEndpointForm => ({
+        id: String(s.id || 'service'),
+        name: String(s.name || s.id || 'خدمة'),
+        url: String(s.check?.url || 'http://127.0.0.1:8000'),
+        required: s.required !== false,
+        timeoutSeconds: Number(s.check?.timeout_seconds) || 5,
+        startCommand: commandToText(s.commands?.start),
+        restartCommand: commandToText(s.commands?.restart),
+        stopCommand: commandToText(s.commands?.stop),
+      }));
+    }
+
+    const defaultServiceId = services.value[0]?.id || 'main-app';
     const parsedRules = JSON.parse(bundle.rulesJson);
     if (Array.isArray(parsedRules.rules) && parsedRules.rules.length > 0) {
       const nextMeta: Record<string, { name: string; statusCodes: number[] }> = {};
@@ -109,6 +159,10 @@ async function loadAll() {
 
       rules.value = parsedRules.rules.map((r: any): SimpleRuleForm => {
         const tr = r.trigger || {};
+        const serviceId =
+          typeof tr.service_id === 'string' && tr.service_id.trim()
+            ? tr.service_id.trim()
+            : defaultServiceId;
         let errorKind: SimpleErrorKind = 'connection_refused';
         let httpCodesText = '500';
         if (tr.type === 'http_status') {
@@ -123,22 +177,10 @@ async function loadAll() {
         for (let i = 0; i < actions.length; i++) {
           const act = actions[i];
           if (act.type === 'command') {
-            const exe =
-              act.platform_commands?.linux?.executable ||
-              act.platform_commands?.windows?.executable ||
-              act.executable ||
-              '';
-            const args =
-              act.platform_commands?.linux?.args ||
-              act.platform_commands?.windows?.args ||
-              act.args ||
-              [];
+            const cmdText = commandToText(act);
             const nextAct = actions[i + 1];
             const waitSeconds = nextAct?.type === 'wait' ? Number(nextAct.seconds) || 3 : 3;
-            steps.push({
-              commandText: [exe.replace(/\.exe$/i, ''), ...args].filter(Boolean).join(' '),
-              waitSeconds,
-            });
+            steps.push({ commandText: cmdText, waitSeconds });
           }
         }
 
@@ -146,7 +188,7 @@ async function loadAll() {
           steps.push({ commandText: 'docker restart app_container', waitSeconds: 3 });
         }
 
-        return { errorKind, httpCodesText, steps };
+        return { serviceId, errorKind, httpCodesText, steps };
       });
     }
   } catch (err) {
@@ -174,23 +216,30 @@ async function saveAllConfigs() {
     };
 
     const servicesPayload = {
-      services: [
-        {
-          id: 'main-app',
-          name: 'الخدمة الأساسية',
-          required: true,
+      services: services.value.map((svc, idx) => {
+        const cleanSvcId = svc.id.trim() || `service-${idx + 1}`;
+        const cleanSvcUrl = svc.url.trim() || cleanUrl;
+        return {
+          id: cleanSvcId,
+          name: svc.name.trim() || cleanSvcId,
+          required: Boolean(svc.required),
           check: {
             type: 'http',
-            url: cleanUrl,
+            url: cleanSvcUrl,
             expected_status: [200, 301, 302],
-            timeout_seconds: 5,
+            timeout_seconds: Number(svc.timeoutSeconds) || 5,
           },
-          commands: { start: null, stop: null, restart: null },
-        },
-      ],
+          commands: {
+            start: textToPlatformCommand(svc.startCommand, 60),
+            stop: textToPlatformCommand(svc.stopCommand, 30),
+            restart: textToPlatformCommand(svc.restartCommand, 45),
+          },
+        };
+      }),
     };
 
     const generatedRules = rules.value.map((rule, idx) => {
+      const targetSvcId = rule.serviceId?.trim() || services.value[0]?.id || 'main-app';
       let trigger: Record<string, unknown>;
       if (rule.errorKind === 'http_status') {
         const codes = rule.httpCodesText
@@ -199,13 +248,13 @@ async function saveAllConfigs() {
           .filter((n) => !Number.isNaN(n) && n >= 100 && n <= 599);
         trigger = {
           type: 'http_status',
-          service_id: 'main-app',
+          service_id: targetSvcId,
           status_codes: codes.length ? codes : [500],
         };
       } else if (rule.errorKind === 'timeout') {
-        trigger = { type: 'service_status', service_id: 'main-app', value: 'timeout' };
+        trigger = { type: 'service_status', service_id: targetSvcId, value: 'timeout' };
       } else {
-        trigger = { type: 'connection_refused', service_id: 'main-app' };
+        trigger = { type: 'connection_refused', service_id: targetSvcId };
       }
 
       const actions: Record<string, unknown>[] = [];
@@ -483,8 +532,9 @@ async function refreshLogs() {
   try {
     const raw = await invoke<LogEvent[]>('load_recent_logs', { limit: 40 });
     logs.value = raw;
-    if (raw.length > 0 && selectedEventId.value === null) {
-      selectLog(raw[0].id);
+    if (selectedEventId.value !== null && !raw.some((l) => l.id === selectedEventId.value)) {
+      selectedEventId.value = null;
+      executions.value = [];
     }
   } catch (err) {
     feedback.value = { type: 'err', text: `فشل تحميل السجلات: ${String(err)}` };
@@ -492,11 +542,29 @@ async function refreshLogs() {
 }
 
 async function selectLog(eventId: number) {
+  if (selectedEventId.value === eventId) {
+    selectedEventId.value = null;
+    executions.value = [];
+    return;
+  }
   selectedEventId.value = eventId;
   try {
     executions.value = await invoke<CommandExecution[]>('load_event_executions', { eventId });
   } catch {
     executions.value = [];
+  }
+}
+
+async function clearAllLogs() {
+  feedback.value = null;
+  try {
+    const msg = await invoke<string>('clear_all_logs');
+    logs.value = [];
+    selectedEventId.value = null;
+    executions.value = [];
+    feedback.value = { type: 'ok', text: msg };
+  } catch (err) {
+    feedback.value = { type: 'err', text: `فشل مسح السجل: ${String(err)}` };
   }
 }
 
@@ -625,6 +693,7 @@ onMounted(() => {
         v-if="activeTab === 'setup'"
         v-model:target-url="targetUrl"
         v-model:startup-timeout-seconds="startupTimeoutSeconds"
+        v-model:services="services"
         v-model:rules="rules"
         :is-saving="isSaving"
         @save="saveAllConfigs"
@@ -675,6 +744,7 @@ onMounted(() => {
         :cron-jobs="cronJobs"
         @refresh="refreshLogs"
         @select-log="selectLog"
+        @clear-logs="clearAllLogs"
       />
     </main>
 

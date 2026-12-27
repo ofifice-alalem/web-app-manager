@@ -272,3 +272,39 @@ pub fn import_external_backup_bytes(
     fs::write(&dest, bytes).map_err(|e| format!("فشل حفظ الملف المؤقت: {e}"))?;
     import_backup_to_container(dest.display().to_string(), container_name, database_name)
 }
+
+#[tauri::command]
+pub fn detect_container_db_name(container_name: String) -> Result<Option<String>, String> {
+    let clean_container = container_name.trim();
+    if !is_valid_identifier(clean_container) {
+        return Ok(None);
+    }
+
+    let docker_exe = if cfg!(target_os = "windows") {
+        "docker.exe"
+    } else {
+        "docker"
+    };
+
+    for env_key in ["MYSQL_DATABASE", "MARIADB_DATABASE", "POSTGRES_DB"] {
+        let mut cmd = std::process::Command::new(docker_exe);
+        cmd.args(["exec", clean_container, "printenv", env_key]);
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+
+        if let Ok(output) = cmd.output() {
+            if output.status.success() {
+                let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !value.is_empty() {
+                    return Ok(Some(value));
+                }
+            }
+        }
+    }
+
+    Ok(None)
+}

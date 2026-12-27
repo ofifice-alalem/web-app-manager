@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { invoke } from '@tauri-apps/api/core';
 import type { BackupFile } from '../types';
 
 const props = defineProps<{
@@ -20,12 +21,28 @@ const emit = defineEmits<{
 const externalFileInput = ref<HTMLInputElement | null>(null);
 const restoreTarget = ref<BackupFile | null>(null);
 const restoreContainerName = ref('');
-const restoreDbName = ref('app_db');
+const restoreDbName = ref('');
+const isDetectingDb = ref(false);
 
 const externalContainerName = ref(props.defaultContainerName || 'db_container');
-const externalDbName = ref('app_db');
+const externalDbName = ref('');
 const showExternalModal = ref(false);
 const pendingExternalFile = ref<File | null>(null);
+
+async function autoDetectDbName(containerName: string): Promise<string> {
+  if (!containerName.trim()) return '';
+  isDetectingDb.value = true;
+  try {
+    const detected = await invoke<string | null>('detect_container_db_name', {
+      containerName: containerName.trim(),
+    });
+    return detected?.trim() || '';
+  } catch {
+    return '';
+  } finally {
+    isDetectingDb.value = false;
+  }
+}
 
 const totalBackupSizeMb = computed(() => {
   const total = props.backups.reduce((acc, b) => acc + b.sizeBytes, 0);
@@ -42,9 +59,15 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function openRestoreModal(b: BackupFile) {
+async function openRestoreModal(b: BackupFile) {
   restoreTarget.value = b;
-  restoreContainerName.value = b.containerName || props.defaultContainerName || 'db_container';
+  const container = b.containerName || props.defaultContainerName || 'db_container';
+  restoreContainerName.value = container;
+  restoreDbName.value = '';
+  const detected = await autoDetectDbName(container);
+  if (restoreTarget.value?.fullPath === b.fullPath) {
+    restoreDbName.value = detected;
+  }
 }
 
 function confirmRestore() {
@@ -57,13 +80,19 @@ function confirmRestore() {
   restoreTarget.value = null;
 }
 
-function onExternalFileSelected(event: Event) {
+async function onExternalFileSelected(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   if (file) {
     pendingExternalFile.value = file;
-    externalContainerName.value = props.defaultContainerName || 'db_container';
+    const container = props.defaultContainerName || 'db_container';
+    externalContainerName.value = container;
+    externalDbName.value = '';
     showExternalModal.value = true;
+    const detected = await autoDetectDbName(container);
+    if (showExternalModal.value && pendingExternalFile.value === file) {
+      externalDbName.value = detected;
+    }
   }
   input.value = '';
 }
@@ -202,8 +231,11 @@ function confirmExternalImport() {
             <input v-model="restoreContainerName" type="text" dir="ltr" class="mirage-input w-full font-mono" />
           </div>
           <div class="space-y-1.5">
-            <label class="block text-xs font-bold">اسم قاعدة البيانات</label>
-            <input v-model="restoreDbName" type="text" dir="ltr" class="mirage-input w-full font-mono" />
+            <label class="block text-xs font-bold">
+              اسم قاعدة البيانات
+              <span v-if="isDetectingDb" class="text-[11px] font-normal text-accent mr-1">(جارٍ القراءة من الحاوية...)</span>
+            </label>
+            <input v-model="restoreDbName" type="text" dir="ltr" placeholder="مثال: perfumes" class="mirage-input w-full font-mono" />
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
@@ -231,8 +263,11 @@ function confirmExternalImport() {
             <input v-model="externalContainerName" type="text" dir="ltr" class="mirage-input w-full font-mono" />
           </div>
           <div class="space-y-1.5">
-            <label class="block text-xs font-bold">اسم قاعدة البيانات</label>
-            <input v-model="externalDbName" type="text" dir="ltr" class="mirage-input w-full font-mono" />
+            <label class="block text-xs font-bold">
+              اسم قاعدة البيانات
+              <span v-if="isDetectingDb" class="text-[11px] font-normal text-accent mr-1">(جارٍ القراءة من الحاوية...)</span>
+            </label>
+            <input v-model="externalDbName" type="text" dir="ltr" placeholder="مثال: perfumes" class="mirage-input w-full font-mono" />
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">

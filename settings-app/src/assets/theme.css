@@ -267,6 +267,61 @@ select.mirage-input option {
   color: hsl(var(--foreground));
 }
 
+/* Custom Sharp 0px Architectural Checkboxes (MIRAGE) */
+.mirage-app input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 17px;
+  height: 17px;
+  min-width: 17px;
+  min-height: 17px;
+  margin: 0;
+  border: 1px solid hsl(var(--input));
+  border-radius: 0px;
+  background-color: transparent;
+  cursor: pointer;
+  position: relative;
+  display: inline-grid;
+  place-content: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mirage-app input[type='checkbox']:hover {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--primary) / 0.08);
+}
+
+.mirage-app input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.35);
+}
+
+.mirage-app input[type='checkbox']::after {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: rotate(-45deg) scale(0);
+  margin-top: -2px;
+  transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.mirage-app input[type='checkbox']:checked {
+  background-color: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 10px hsl(var(--primary) / 0.32);
+}
+
+.mirage-app input[type='checkbox']:checked::after {
+  transform: rotate(-45deg) scale(1);
+}
+
+.mirage-app input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Sharp 0px Buttons */
 .btn-primary {
   display: inline-flex;

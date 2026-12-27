@@ -131,3 +131,21 @@ pub fn load_event_executions(
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("Failed to map execution rows: {e}"))
 }
+
+#[tauri::command]
+pub fn clear_all_logs(app: tauri::AppHandle) -> Result<String, String> {
+    let Some(db_path) = resolve_host_db_path(&app) else {
+        return Ok("سجل العمليات فارغ بالفعل.".to_string());
+    };
+
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| format!("فشل فتح قاعدة بيانات السجلات: {e}"))?;
+
+    conn.execute("DELETE FROM command_executions", [])
+        .map_err(|e| format!("فشل مسح تفاصيل الأوامر: {e}"))?;
+    let deleted = conn
+        .execute("DELETE FROM recovery_events", [])
+        .map_err(|e| format!("فشل مسح أحداث السجل: {e}"))?;
+
+    Ok(format!("تم مسح سجل العمليات بالكامل ({deleted} سجل)."))
+}
