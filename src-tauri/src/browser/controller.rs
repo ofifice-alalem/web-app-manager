@@ -190,11 +190,27 @@ impl BrowserController {
 
         #[cfg(target_os = "linux")]
         {
-            use webkit2gtk::{SettingsExt, WebViewExt};
+            use webkit2gtk::glib::Cast;
+            use webkit2gtk::{
+                PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
+                UserMediaPermissionRequestExt, WebViewExt,
+            };
             let _ = window.with_webview(|webview| {
-                if let Some(settings) = webview.inner().settings() {
+                let inner = webview.inner();
+                if let Some(settings) = inner.settings() {
                     settings.set_enable_smooth_scrolling(false);
+                    settings.set_enable_media_stream(true);
+                    settings.set_enable_media_capabilities(true);
                 }
+                inner.connect_permission_request(|_wv, request| {
+                    if let Some(media_req) = request.downcast_ref::<UserMediaPermissionRequest>() {
+                        if media_req.is_for_audio_device() && !media_req.is_for_video_device() {
+                            request.allow();
+                            return true;
+                        }
+                    }
+                    false
+                });
             });
         }
 

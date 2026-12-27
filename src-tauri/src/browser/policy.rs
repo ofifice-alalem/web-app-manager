@@ -126,7 +126,19 @@ impl NavigationPolicy {
             return false;
         };
 
-        OriginKey::from_url(url).as_ref() == Some(allowed)
+        let Some(candidate) = OriginKey::from_url(url) else {
+            return false;
+        };
+
+        if candidate == *allowed {
+            return true;
+        }
+
+        // Allow http <-> https redirects on the exact same host using standard ports (80/443).
+        let is_standard_port = |key: &OriginKey| {
+            (key.scheme == "http" && key.port == 80) || (key.scheme == "https" && key.port == 443)
+        };
+        candidate.host == allowed.host && is_standard_port(&candidate) && is_standard_port(allowed)
     }
 
     fn is_internal_shell_url(url: &Url) -> bool {
@@ -195,6 +207,22 @@ mod tests {
         assert!(policy.is_navigation_allowed(&shell_url));
         assert!(!policy.is_navigation_allowed(&different_port));
         assert!(!policy.is_navigation_allowed(&external));
+    }
+
+    #[test]
+    fn allows_http_https_redirect_on_same_host_standard_ports() {
+        let policy = NavigationPolicy::with_target_url("https://u1.jree.com.ly/")
+            .expect("valid target URL");
+
+        let http_login = Url::parse("http://u1.jree.com.ly/login").unwrap();
+        let https_dash = Url::parse("https://u1.jree.com.ly/dashboard").unwrap();
+        let other_host = Url::parse("https://other.jree.com.ly/login").unwrap();
+        let custom_port = Url::parse("http://u1.jree.com.ly:8080/login").unwrap();
+
+        assert!(policy.is_navigation_allowed(&http_login));
+        assert!(policy.is_navigation_allowed(&https_dash));
+        assert!(!policy.is_navigation_allowed(&other_host));
+        assert!(!policy.is_navigation_allowed(&custom_port));
     }
 
     #[test]
