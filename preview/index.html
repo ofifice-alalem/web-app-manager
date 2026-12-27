@@ -1,299 +1,192 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>بوابة مراجعة تصاميم Taqniya</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #0f141a;
-      --card-bg: #171d25;
-      --border: #2a3847;
-      --text: #c6d4df;
-      --title: #ffffff;
-      --accent: #66c0f4;
-      --switch-bg: #1b2838;
-      --switch-btn: #2e3c4d;
-      --switch-icon: #66c0f4;
-    }
-
-    html.light {
-      --bg: #f8fafc;
-      --card-bg: #ffffff;
-      --border: #e2e8f0;
-      --text: #475569;
-      --title: #0f172a;
-      --accent: #0284c7;
-      --switch-bg: #e2e8f0;
-      --switch-btn: #ffffff;
-      --switch-icon: #f59e0b;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      transition: all 0.25s ease;
-    }
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Tajawal', sans-serif;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 40px 20px;
-      position: relative;
-    }
-    .top-bar {
-      position: absolute;
-      top: 20px;
-      left: 24px;
-      right: 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    /* Modern Professional Segmented / Pill Switch */
-    .theme-segmented-switch {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      padding: 3px;
-      border-radius: 9999px;
-      background: var(--switch-bg);
-      border: 1px solid var(--border);
-      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
-      cursor: pointer;
-    }
-    .theme-pill-option {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border-radius: 9999px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--text);
-      background: transparent;
-      border: none;
-      cursor: pointer;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    .theme-pill-option.active {
-      background: var(--switch-btn);
-      color: var(--title);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-    }
-    .theme-pill-option svg {
-      width: 14px;
-      height: 14px;
-      stroke-width: 2.2;
-    }
-    .theme-pill-option.active svg {
-      color: var(--accent);
-    }
-
-    .container {
-      max-width: 960px;
-      width: 100%;
-    }
-    .header {
-      text-align: center;
-      margin-bottom: 36px;
-    }
-    .header-logo {
-      width: 54px;
-      height: 54px;
-      margin-bottom: 12px;
-    }
-    .header h1 {
-      font-size: 32px;
-      color: var(--title);
-      font-weight: 800;
-      margin-bottom: 8px;
-    }
-    .header p {
-      color: var(--accent);
-      font-size: 16px;
-      font-weight: 500;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 20px;
-    }
-    .card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 24px;
-      text-decoration: none;
-      color: inherit;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .card:hover {
-      border-color: var(--accent);
-      transform: translateY(-3px);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-    }
-    .card-badge {
-      align-self: flex-start;
-      padding: 3px 10px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .badge-blue { background: rgba(102, 192, 244, 0.15); color: #0284c7; }
-    html:not(.light) .badge-blue { color: #66c0f4; }
-    .badge-green { background: rgba(92, 126, 16, 0.18); color: #16a34a; }
-    html:not(.light) .badge-green { color: #a4d007; }
-    .card-title {
-      font-size: 19px;
-      font-weight: 800;
-      color: var(--title);
-    }
-    .card-desc {
-      font-size: 13px;
-      color: var(--text);
-      line-height: 1.6;
-    }
-    .card-footer {
-      margin-top: auto;
-      padding-top: 14px;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-  </style>
+  <title>بوابة مراجعة تصاميم Taqniya — MIRAGE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' }</script>
+  <link rel="stylesheet" href="assets/mirage-theme.css">
 </head>
-<body>
-  <div class="top-bar">
-    <span style="font-size: 12px; font-weight: 700; color: var(--text);">مجلد الأصول المشتركة: /preview/assets/img/</span>
-    
-    <!-- Modern Segmented Theme Controller -->
-    <div class="theme-segmented-switch" id="themeSwitch">
-      <button class="theme-pill-option" id="optLight" onclick="setTheme(false)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-          <circle cx="12" cy="12" r="5"></circle>
-          <line x1="12" y1="1" x2="12" y2="3"></line>
-          <line x1="12" y1="21" x2="12" y2="23"></line>
-          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-          <line x1="1" y1="12" x2="3" y2="12"></line>
-          <line x1="21" y1="12" x2="23" y2="12"></line>
-          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-        </svg>
-        <span>فاتح</span>
-      </button>
+<body class="min-h-screen flex flex-col">
 
-      <button class="theme-pill-option active" id="optDark" onclick="setTheme(true)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-        </svg>
-        <span>داكن</span>
-      </button>
+  <!-- Horizontal Top Navigation (Cloud-Subscription Signature) -->
+  <header class="mirage-header sticky top-0 z-30">
+    <div class="mirage-container h-full flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <img src="assets/img/logo.png" alt="Logo" class="h-8 w-8 object-contain">
+        <span class="text-sm font-bold tracking-tight">إعدادات تقنية</span>
+        <span class="hidden sm:inline-block h-4 w-px bg-[hsl(var(--border))]"></span>
+        <span class="hidden sm:inline-block text-xs font-numeral text-muted">MIRAGE // PREVIEW</span>
+      </div>
+
+      <div class="flex items-center gap-1 border border-hairline p-0.5">
+        <button id="btnLight" onclick="setTheme(false)" class="theme-toggle-btn">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+          </svg>
+          <span>فاتح</span>
+        </button>
+        <button id="btnDark" onclick="setTheme(true)" class="theme-toggle-btn active">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <span>داكن</span>
+        </button>
+      </div>
     </div>
-  </div>
+  </header>
 
-  <div class="container">
-    <div class="header">
-      <img src="assets/img/logo.png" alt="Taqniya Logo" class="header-logo">
-      <h1>معاينة واجهات وتصاميم منظومة Taqniya</h1>
-      <p>يدعم الآن التبديل بين الوضع الفاتح والوضع الليلي في جميع الشاشات</p>
+  <main class="mirage-container flex-1 py-12 space-y-10">
+    <!-- Hero Header with Watermark Numeral -->
+    <div class="relative flex flex-wrap items-end justify-between gap-6 border-b border-hairline pb-8">
+      <div class="space-y-2 relative z-10">
+        <div class="status-ink status-info font-numeral text-xs uppercase tracking-widest">
+          <span>●</span>
+          <span>DESIGN IDENTITY PREVIEW // CLOUD-SUBSCRIPTION MIRAGE</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-black tracking-tight">بوابة مراجعة تصاميم Taqniya</h1>
+        <p class="text-sm text-muted max-w-2xl">
+          تم تطبيق هوية <strong class="text-primary">MIRAGE</strong> (زوايا معمارية حادة 0px، خلفية متوهجة بنصف شفافية، خطوط Tajawal + Chakra Petch، وجداول متدرجة بلا حدود أفقية داخلية) على جميع شاشات المعاينة.
+        </p>
+      </div>
+      <div class="hero-numeral text-7xl sm:text-8xl hidden md:block">01</div>
     </div>
 
-    <div class="grid">
-      <!-- Card 1 -->
-      <a href="host_overlay/index.html" class="card">
-        <span class="card-badge badge-blue">شاشة الانتظار والخطأ</span>
-        <h2 class="card-title">شاشة الانتظار (Overlay)</h2>
-        <p class="card-desc">الشعار المدمج مع رسمة الكيبل، كود الخطأ 503 في الخلفية، وشريط تقدم الاستعادة مع دعم الوضعين الفاتح والليلي.</p>
-        <div class="card-footer">
-          <span>فتح المعاينة</span>
-          <span>←</span>
+    <!-- Navigation Cards Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <a href="setting_pages/setup.html" class="mirage-card p-6 flex flex-col justify-between gap-5 group no-underline">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="status-ink status-info font-numeral">01 // SETUP</span>
+            <svg class="w-4 h-4 text-muted group-hover:text-primary transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold">الربط وقواعد الاستعادة</h2>
+          <p class="text-xs text-muted leading-relaxed">تحديد رابط المنظومة المستهدفة ومهلة الفحص، وبناء قواعد الاستعادة التلقائية بالترتيب.</p>
         </div>
+        <span class="text-xs font-bold text-primary">فتح المعاينة ←</span>
       </a>
 
-      <!-- Card 2 -->
-      <a href="setting_pages/setup.html" class="card">
-        <span class="card-badge badge-green">تصميم الإعدادات (Steam Style)</span>
-        <h2 class="card-title">صفحة قواعد الاستعادة والربط</h2>
-        <p class="card-desc">إعدادات المنظومة وقواعد إعادة التشغيل مع إمكانية التبديل الفوري بين النمط الداكن والفاتح.</p>
-        <div class="card-footer">
-          <span>فتح المعاينة</span>
-          <span>←</span>
+      <a href="setting_pages/cron.html" class="mirage-card p-6 flex flex-col justify-between gap-5 group no-underline">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="status-ink status-active font-numeral">02 // CRON</span>
+            <svg class="w-4 h-4 text-muted group-hover:text-primary transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold">المهام المجدولة (Cron)</h2>
+          <p class="text-xs text-muted leading-relaxed">جدول المهام بتصميم DataTable (صفوف متدرجة بدون حدود أفقية + حالة نصية مباشرة).</p>
         </div>
+        <span class="text-xs font-bold text-primary">فتح المعاينة ←</span>
       </a>
 
-      <!-- Card 3 -->
-      <a href="setting_pages/cron.html" class="card">
-        <span class="card-badge badge-green">تصميم الإعدادات (Steam Style)</span>
-        <h2 class="card-title">صفحة المهام المجدولة (Cron Jobs)</h2>
-        <p class="card-desc">جدولة الأوامر والنسخ الاحتياطي، التدوير التلقائي، تعويض المواعيد الفائتة، وزر التنفيذ اللحظي.</p>
-        <div class="card-footer">
-          <span>فتح المعاينة</span>
-          <span>←</span>
+      <a href="setting_pages/cron-detail.html" class="mirage-card p-6 flex flex-col justify-between gap-5 group no-underline">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="status-ink status-warning font-numeral">03 // EDITOR</span>
+            <svg class="w-4 h-4 text-muted group-hover:text-primary transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold">تفاصيل ومحرّر المهمة</h2>
+          <p class="text-xs text-muted leading-relaxed">تعديل التوقيت، سياسة التدوير، وكتابة الأوامر المخصصة في محرر طرفي حاد الزوايا.</p>
         </div>
+        <span class="text-xs font-bold text-primary">فتح المعاينة ←</span>
       </a>
 
-      <!-- Card 4 -->
-      <a href="setting_pages/backups.html" class="card">
-        <span class="card-badge badge-green">تصميم الإعدادات (Steam Style)</span>
-        <h2 class="card-title">صفحة النسخ الاحتياطي والاستيراد</h2>
-        <p class="card-desc">عرض ملفات النسخ الاحتياطية المحفوظة وإمكانية استيراد ورفع أي نسخة مباشرة إلى الحاوية.</p>
-        <div class="card-footer">
-          <span>فتح المعاينة</span>
-          <span>←</span>
+      <a href="setting_pages/backups.html" class="mirage-card p-6 flex flex-col justify-between gap-5 group no-underline">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="status-ink status-info font-numeral">04 // BACKUPS</span>
+            <svg class="w-4 h-4 text-muted group-hover:text-primary transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold">النسخ الاحتياطي والاستيراد</h2>
+          <p class="text-xs text-muted leading-relaxed">بطاقات إحصائيات بأرقام Chakra Petch وجدول نسخ احتياطية مع نافذة تأكيد استيراد زجاجية.</p>
         </div>
+        <span class="text-xs font-bold text-primary">فتح المعاينة ←</span>
       </a>
 
-      <!-- Card 5 -->
-      <a href="setting_pages/logs.html" class="card">
-        <span class="card-badge badge-green">تصميم الإعدادات (Steam Style)</span>
-        <h2 class="card-title">صفحة سجل الأحداث والعمليات</h2>
-        <p class="card-desc">قائمة حالات التنفيذ ومخرجات نافذة الأوامر Console متجاوبة مع النمط الفاتح والداكن.</p>
-        <div class="card-footer">
-          <span>فتح المعاينة</span>
-          <span>←</span>
+      <a href="setting_pages/logs.html" class="mirage-card p-6 flex flex-col justify-between gap-5 group no-underline">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="status-ink status-error font-numeral">05 // LOGS</span>
+            <svg class="w-4 h-4 text-muted group-hover:text-primary transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold">سجل الأحداث والعمليات</h2>
+          <p class="text-xs text-muted leading-relaxed">عرض تفصيلي لمحاولات الاستعادة والمهام المجدولة ومخرجات الأوامر.</p>
         </div>
+        <span class="text-xs font-bold text-primary">فتح المعاينة ←</span>
+      </a>
+
+      <a href="host_overlay/index.html" class="mirage-card p-6 flex flex-col justify-between gap-5 group no-underline">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="status-ink status-active font-numeral">06 // OVERLAY</span>
+            <svg class="w-4 h-4 text-muted group-hover:text-primary transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="2" y="3" width="20" height="14" rx="0"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line>
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold">شاشة الانتظار والاستعادة</h2>
+          <p class="text-xs text-muted leading-relaxed">الواجهة الرئيسية للتطبيق المستضيف عند فحص الجاهزية أو استعادة الخدمة في الخلفية.</p>
+        </div>
+        <span class="text-xs font-bold text-primary">فتح المعاينة ←</span>
       </a>
     </div>
-  </div>
+
+    <!-- Design Tokens Quick Reference -->
+    <div class="mirage-card p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-hairline pb-3">
+        <h3 class="text-sm font-bold">ملخص هوية التصميم المطبّقة (MIRAGE Tokens)</h3>
+        <span class="text-xs font-numeral text-muted">0px RADIUS // RTL</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+        <div class="space-y-2">
+          <div class="h-8 w-full bg-[#ff167b]"></div>
+          <div class="font-bold">Primary Magenta</div>
+          <div class="font-numeral text-muted">#ff167b / 334 100% 54%</div>
+        </div>
+        <div class="space-y-2">
+          <div class="h-8 w-full bg-[#2ab4f5]"></div>
+          <div class="font-bold">Accent Cyan</div>
+          <div class="font-numeral text-muted">#2ab4f5 / 201 90% 56%</div>
+        </div>
+        <div class="space-y-2">
+          <div class="h-8 w-full bg-[#0f141c] border border-hairline"></div>
+          <div class="font-bold">Dark Canvas</div>
+          <div class="font-numeral text-muted">#0f141c + Radial Glow</div>
+        </div>
+        <div class="space-y-2">
+          <div class="h-8 w-full bg-[#f5f7fb] border border-hairline"></div>
+          <div class="font-bold">Light Editorial</div>
+          <div class="font-numeral text-muted">#ecf1f7 → #f5f7fb</div>
+        </div>
+      </div>
+    </div>
+  </main>
 
   <script>
-    function setTheme(isDark) {
-      const html = document.documentElement;
-      const optLight = document.getElementById('optLight');
-      const optDark = document.getElementById('optDark');
-      
-      if (isDark) {
-        html.classList.remove('light');
-        optDark.classList.add('active');
-        optLight.classList.remove('active');
-        localStorage.setItem('theme', 'dark');
-      } else {
-        html.classList.add('light');
-        optLight.classList.add('active');
-        optDark.classList.remove('active');
-        localStorage.setItem('theme', 'light');
-      }
+    function setTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      document.getElementById('btnDark').classList.toggle('active', dark);
+      document.getElementById('btnLight').classList.toggle('active', !dark);
+      localStorage.setItem('preview_theme', dark ? 'dark' : 'light');
     }
-
-    const savedTheme = localStorage.getItem('theme') || 'dark';
-    setTheme(savedTheme === 'dark');
+    const saved = localStorage.getItem('preview_theme');
+    setTheme(saved ? saved === 'dark' : true);
   </script>
 </body>
 </html>

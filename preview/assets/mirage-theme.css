@@ -1,0 +1,440 @@
+/* MIRAGE / Retro Cyberpunk Design System — Extracted from Cloud-Subscription */
+@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+:root {
+  color-scheme: light;
+  --background: 220 33% 97%;
+  --shell: 220 33% 97%;
+  --foreground: 222 45% 9%;
+
+  --card: 215 35% 95%;
+  --card-foreground: 222 45% 9%;
+
+  --primary: 333 86% 47%;
+  --primary-hover: 333 88% 41%;
+  --primary-foreground: 0 0% 100%;
+  --primary-subtle: 333 82% 94%;
+  --primary-subtle-foreground: 333 86% 36%;
+  --primary-border: 333 70% 74%;
+
+  --secondary: 214 28% 92%;
+  --secondary-foreground: 222 40% 16%;
+  --muted: 214 28% 93%;
+  --muted-foreground: 215 19% 35%;
+  --accent: 201 97% 34%;
+
+  --destructive: 0 76% 48%;
+  --success: 152 69% 34%;
+  --warning: 38 92% 45%;
+  --info: 201 97% 34%;
+
+  /* High-contrast unboxed text-only status ink */
+  --status-active: 152 78% 28%;
+  --status-warning: 30 95% 36%;
+  --status-info: 201 98% 34%;
+  --status-error: 0 82% 44%;
+
+  --border: 215 24% 82%;
+  --input: 215 24% 78%;
+  --ring: 333 86% 47%;
+
+  --canvas-glow:
+    radial-gradient(ellipse 62% 42% at 8% 8%, rgba(2, 132, 199, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 34% at 92% 18%, rgba(225, 17, 110, 0.11) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 36% at 14% 48%, rgba(2, 132, 199, 0.11) 0%, transparent 72%),
+    radial-gradient(ellipse 48% 34% at 88% 64%, rgba(225, 17, 110, 0.09) 0%, transparent 72%),
+    radial-gradient(ellipse 58% 38% at 18% 88%, rgba(2, 132, 199, 0.11) 0%, transparent 72%),
+    linear-gradient(180deg, #ecf1f7 0%, #f5f7fb 42%, #f5f7fb 100%);
+
+  --table-row-alt: linear-gradient(
+    270deg,
+    transparent 0%,
+    rgba(2, 132, 199, 0.032) 35%,
+    rgba(15, 23, 42, 0.018) 72%,
+    rgba(225, 17, 110, 0.025) 100%
+  );
+  --table-row-hover: rgba(15, 23, 42, 0.042);
+
+  --numeral-grad: linear-gradient(
+    180deg,
+    hsl(var(--foreground) / 0.28) 0%,
+    hsl(var(--info) / 0.22) 56%,
+    hsl(var(--primary) / 0.08) 100%
+  );
+
+  --terminal-bg: #0f141c;
+  --terminal-border: #2a3444;
+  --terminal-text: #e2e8f0;
+  --terminal-cmd: #38bdf8;
+  --terminal-err: #f87171;
+}
+
+html.dark {
+  color-scheme: dark;
+  --background: 218 28% 8%;
+  --shell: 218 28% 8%;
+  --foreground: 216 45% 97%;
+
+  --card: 216 28% 11%;
+  --card-foreground: 216 45% 97%;
+
+  --primary: 334 100% 54%;
+  --primary-hover: 334 100% 59%;
+  --primary-foreground: 0 0% 100%;
+  --primary-subtle: 334 72% 16%;
+  --primary-subtle-foreground: 336 86% 76%;
+  --primary-border: 336 56% 39%;
+
+  --secondary: 215 26% 12%;
+  --secondary-foreground: 213 38% 92%;
+  --muted: 215 24% 11%;
+  --muted-foreground: 211 19% 71%;
+  --accent: 201 90% 56%;
+
+  --destructive: 0 76% 55%;
+  --success: 152 69% 40%;
+  --warning: 38 92% 50%;
+  --info: 200 91% 56%;
+
+  --status-active: 152 78% 52%;
+  --status-warning: 38 96% 58%;
+  --status-info: 198 96% 60%;
+  --status-error: 0 88% 64%;
+
+  --border: 215 18% 25%;
+  --input: 215 18% 29%;
+  --ring: 334 100% 54%;
+
+  --canvas-glow:
+    radial-gradient(ellipse 60% 42% at 8% 8%, rgba(28, 78, 112, 0.52) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 34% at 92% 18%, rgba(138, 38, 78, 0.24) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 36% at 14% 58%, rgba(28, 72, 104, 0.36) 0%, transparent 72%),
+    radial-gradient(ellipse 48% 34% at 88% 86%, rgba(138, 38, 78, 0.22) 0%, transparent 72%),
+    linear-gradient(180deg, #161e2a 0%, #0f141c 42%, #0f141c 100%);
+
+  --table-row-alt: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(42, 180, 245, 0.06) 35%,
+    rgba(255, 255, 255, 0.04) 72%,
+    rgba(255, 22, 123, 0.045) 100%
+  );
+  --table-row-hover: rgba(255, 255, 255, 0.06);
+
+  --numeral-grad: linear-gradient(
+    180deg,
+    hsl(var(--foreground) / 0.68) 0%,
+    hsl(var(--info) / 0.48) 54%,
+    hsl(var(--primary) / 0.16) 100%
+  );
+
+  --terminal-bg: #0a0e14;
+  --terminal-border: hsl(215 18% 25%);
+  --terminal-text: #d6e4f0;
+  --terminal-cmd: #38bdf8;
+  --terminal-err: #fb7185;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: hsl(var(--border));
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  background-color: hsl(var(--background));
+  background-image: var(--canvas-glow);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  color: hsl(var(--foreground));
+  font-feature-settings: 'tnum' on, 'lnum' on;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Sharp architectural scrollbars (0px) */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--primary) / 0.65);
+  border-radius: 0px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: hsl(var(--primary) / 0.9); }
+
+.font-numeral {
+  font-family: 'Chakra Petch', 'Tajawal', sans-serif;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.font-mono {
+  font-family: 'JetBrains Mono', 'Chakra Petch', monospace;
+}
+
+.hero-numeral {
+  font-family: 'Chakra Petch', 'Tajawal', sans-serif;
+  font-weight: 500;
+  line-height: 0.86;
+  letter-spacing: 0.1em;
+  user-select: none;
+  pointer-events: none;
+  background: var(--numeral-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Layout Shell — Top Horizontal Header (64px) */
+.mirage-header {
+  height: 64px;
+  border-bottom: 1px solid hsl(var(--border));
+  background-color: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+html.dark .mirage-header {
+  background-color: rgba(15, 20, 28, 0.92);
+  border-bottom-color: hsl(215 18% 22%);
+}
+.mirage-container {
+  max-width: 1440px;
+  margin: 0 auto;
+  width: 100%;
+  padding-inline: 24px;
+}
+
+.mirage-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-inline: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+.mirage-nav-link:hover { color: hsl(var(--foreground)); }
+.mirage-nav-link.active {
+  color: hsl(var(--foreground));
+  font-weight: 700;
+}
+.mirage-nav-link.active svg { color: hsl(var(--primary)); }
+.mirage-nav-link.active::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: hsl(var(--primary));
+}
+
+/* Sharp 0px Architectural Cards */
+.mirage-card {
+  border: 1px solid hsl(var(--border));
+  background: transparent;
+  color: hsl(var(--card-foreground));
+  border-radius: 0px;
+  transition: border-color 0.15s ease;
+}
+.mirage-card:hover { border-color: hsl(var(--foreground) / 0.28); }
+
+.mirage-panel {
+  border: 1px solid hsl(var(--border));
+  background: transparent;
+  border-radius: 0px;
+}
+
+/* Signature Cloud-Subscription DataTable */
+.mirage-table-wrap {
+  border: 1px solid hsl(var(--border));
+  background: transparent;
+  padding: 12px 16px;
+  border-radius: 0px;
+  overflow-x: auto;
+}
+.mirage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.mirage-table thead {
+  border-bottom: 1px solid hsl(var(--border));
+}
+.mirage-table th {
+  white-space: nowrap;
+  padding: 12px 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
+  text-align: start;
+}
+.mirage-table td {
+  padding: 14px 20px;
+  color: hsl(var(--foreground));
+  text-align: start;
+}
+.mirage-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+.mirage-table tbody tr:nth-child(even) {
+  background-image: var(--table-row-alt);
+}
+.mirage-table tbody tr:hover {
+  background-color: var(--table-row-hover);
+}
+
+/* Inputs & Selects (Sharp 0px) */
+.mirage-input {
+  background: transparent;
+  border: 1px solid hsl(var(--input));
+  color: hsl(var(--foreground));
+  border-radius: 0px;
+  padding: 9px 12px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.mirage-input:focus {
+  border-color: hsl(var(--primary));
+}
+.mirage-input::placeholder {
+  color: hsl(var(--muted-foreground) / 0.7);
+}
+select.mirage-input option {
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+
+/* Sharp 0px Buttons */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 20px;
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border: 1px solid hsl(var(--primary));
+  border-radius: 0px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+.btn-primary:hover { background-color: hsl(var(--primary-hover)); }
+
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: transparent;
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--border));
+  border-radius: 0px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.btn-outline:hover {
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary));
+  background-color: hsl(var(--primary) / 0.06);
+}
+
+.btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: transparent;
+  color: hsl(var(--status-error));
+  border: 1px solid hsl(var(--status-error) / 0.35);
+  border-radius: 0px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.btn-danger-ghost:hover {
+  background-color: hsl(var(--destructive));
+  color: #ffffff;
+  border-color: hsl(var(--destructive));
+}
+
+/* Unboxed Status Ink (MIRAGE signature) */
+.status-ink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.status-active { color: hsl(var(--status-active)); }
+.status-warning { color: hsl(var(--status-warning)); }
+.status-info { color: hsl(var(--status-info)); }
+.status-error { color: hsl(var(--status-error)); }
+.status-muted { color: hsl(var(--muted-foreground)); }
+
+/* Theme Toggle (Sharp 0px Icon Buttons) */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+  border-radius: 0px;
+  transition: all 0.15s ease;
+}
+.theme-toggle-btn.active {
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.08);
+}
+
+/* Text Utility Classes */
+.text-muted { color: hsl(var(--muted-foreground)); }
+.text-primary { color: hsl(var(--primary)); }
+.text-accent { color: hsl(var(--accent)); }
+.border-hairline { border-color: hsl(var(--border)); }
+
+/* Terminal & Script Editor */
+.mirage-terminal {
+  background-color: var(--terminal-bg);
+  border: 1px solid var(--terminal-border);
+  color: var(--terminal-text);
+  border-radius: 0px;
+}
+
+/* Glass Modal */
+.mirage-modal {
+  border: 1px solid hsl(var(--border));
+  background-color: hsl(var(--background));
+  background-image: var(--canvas-glow);
+  background-repeat: no-repeat;
+  border-radius: 0px;
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.72);
+}
+html:not(.dark) .mirage-modal {
+  box-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.22);
+}

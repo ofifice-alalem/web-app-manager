@@ -25,9 +25,9 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Pop-Location
 
 Copy-Item -Force (Join-Path $root "src-tauri\target\release\desktop-application-host.exe") $outDir
-Copy-Item -Force (Join-Path $root "src-tauri\target\release\bundle\nsis\Desktop Application Host_*_x64-setup.exe") $outDir
+Copy-Item -Force (Join-Path $root "src-tauri\target\release\bundle\nsis\taqniya_*_x64-setup.exe") $outDir
 Copy-Item -Force (Join-Path $root "settings-app\src-tauri\target\release\desktop-host-settings.exe") $outDir
-Copy-Item -Force (Join-Path $root "settings-app\src-tauri\target\release\bundle\nsis\Desktop Host Settings_*_x64-setup.exe") $outDir
+Copy-Item -Force (Join-Path $root "settings-app\src-tauri\target\release\bundle\nsis\taqniya setting_*_x64-setup.exe") $outDir
 
 Write-Host "Windows artifacts deployed to: $outDir" -ForegroundColor Green
 Get-ChildItem $outDir | Select-Object Name, Length
